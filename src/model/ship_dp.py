@@ -1,0 +1,176 @@
+"""Single-type ship compliance problem under FuelEU (docs/model_spec.md, sections 4-8).
+
+A ship chooses its biofuel share b before its energy use E is known, then, given its adjusted
+balance, chooses to bank / sell surplus, or to borrow, buy in a pool, or pay the penalty.
+The pool price path is exogenous here; src/model/market.py (later) makes it an equilibrium.
+
+Costs are expected discounted EUR; V_t(B, A, n) is the cost-to-go of a ship at the start of year t
+with banked surplus B (t), last year's borrowing A (t) and n consecutive penalised years before t.
+"""
+from dataclasses import dataclass
+import numpy as np
+
+from .params import (YEARS, B_GRID, G_BIO, Market, Rules, ShipType, limits, penalty_per_t)
+
+BANK_SELL, BUY, PAY, BORROW = 0, 1, 2, 3
+N_MAX = 3                     # escalation counter cap (multiplier up to 1.3)
+
+
+@dataclass
+class Solution:
+    V: np.ndarray            # (T+1, nB, nA, nN) cost-to-go
+    b_star: np.ndarray       # (T, nB, nA, nN) optimal biofuel share
+    B_grid: np.ndarray
+    A_grid: np.ndarray
+
+
+class ShipDP:
+    def __init__(self, st: ShipType, market: Market | None = None, rules: Rules | None = None,
+                 years=YEARS, nB=30, nA=20, nq=9):
+        self.st, self.mk, self.ru = st, market or Market(), rules or Rules()
+        self.years = np.asarray(years)
+        self.T = len(self.years)
+        self.G = limits(self.years)
+        u = st.E_median_MJ / 1e6                           # tonnes per (g/MJ) at median energy
+        self.B_grid = 8 * u * np.linspace(0, 1, nB) ** 2
+        a_max = 0.02 * self.G.max() * np.exp(3.5 * st.sigma_e) * u
+        self.A_grid = a_max * np.linspace(0, 1, nA) ** 2
+        x, w = np.polynomial.hermite.hermgauss(nq)        # E = E_med * exp(sigma * z), z ~ N(0,1)
+        self.E_nodes = st.E_median_MJ * np.exp(np.sqrt(2) * st.sigma_e * x)
+        self.E_w = w / np.sqrt(np.pi)
+
+    # ---------------------------------------------------------------- one year, after shocks
+    def stage(self, t, V_next, B, A, n, b, E):
+        """Best flexibility action after E is known. Broadcasts over B, A, n, E.
+        Returns (cost incl. discounted continuation, action, B', A', n')."""
+        mk, ru, st = self.mk, self.ru, self.st
+        G, p, beta, h = self.G[t], mk.pool_price[t], mk.beta, mk.exit_hazard
+        B, A, n, E = np.broadcast_arrays(*(np.asarray(v, float) for v in (B, A, n, E)))
+        g = (1 - b) * st.g0 + b * G_BIO
+        cb = (G - g) * E / 1e6
+        acb = cb + B - ru.repay_ratio * A
+        ni = np.minimum(n, N_MAX).astype(int)
+        pen = penalty_per_t(g, np.where(ru.escalation, n, 0))
+
+        def W(Bn, An, nn):
+            """beta x expected continuation; exit loses the bank if the surplus is ship-bound."""
+            v = interp_V(V_next, self.B_grid, self.A_grid, Bn, An, nn)
+            exit_val = 0.0 if ru.exit_loses_bank else -p * Bn
+            return beta * ((1 - h) * v + h * exit_val)
+
+        # surplus: bank x (on grid or all of it), sell the rest
+        best = np.full(acb.shape, np.inf); act = np.full(acb.shape, BANK_SELL)
+        Bn = np.zeros(acb.shape); An = np.zeros(acb.shape); nn = np.zeros(acb.shape)
+        sur = acb >= 0
+        if sur.any():
+            a_s = acb[sur]
+            cands = np.concatenate([np.broadcast_to(self.B_grid, a_s.shape + self.B_grid.shape),
+                                    a_s[..., None]], axis=-1)
+            cands = np.where(cands <= a_s[..., None], cands, np.nan)
+            sold = a_s[..., None] - cands
+            c = -p * sold + mk.pool_fee * (sold > 1e-9) + W(cands, 0.0, 0)
+            c = np.where(np.isnan(cands), np.inf, c)
+            k = np.argmin(c, axis=-1)
+            best[sur] = np.take_along_axis(c, k[..., None], -1)[..., 0]
+            Bn[sur] = np.take_along_axis(cands, k[..., None], -1)[..., 0]
+
+        # deficit: buy, pay, or borrow
+        dfc = ~sur
+        if dfc.any():
+            D = -acb[dfc]
+            c_buy = (p + mk.phi) * D + mk.pool_fee + W(0.0, 0.0, 0)
+            c_pay = pen[dfc] * D + W(0.0, 0.0, np.minimum(ni[dfc] + 1, N_MAX))
+            cap = np.inf if ru.borrow_cap is None else ru.borrow_cap * G * E[dfc] / 1e6
+            can = np.ones_like(D, bool) if not ru.no_consecutive_borrow else A[dfc] <= 1e-9
+            if ru.all_or_nothing:
+                Ab, rest = D, 0.0
+                can &= D <= cap
+            else:
+                Ab = np.minimum(D, cap); rest = D - Ab
+            exit_borrow = ru.repay_ratio * pen[dfc] * Ab          # Art. 20(4)
+            v_b = interp_V(V_next, self.B_grid, self.A_grid, 0.0, Ab, 0)
+            c_bor = pen[dfc] * rest + beta * ((1 - h) * v_b + h * exit_borrow)
+            c_bor = np.where(can, c_bor, np.inf)
+            opts = np.stack([c_buy, c_pay, c_bor], -1)
+            k = np.argmin(opts, -1)
+            best[dfc] = np.take_along_axis(opts, k[..., None], -1)[..., 0]
+            act[dfc] = np.array([BUY, PAY, BORROW])[k]
+            An[dfc] = np.where(k == 2, Ab, 0.0)
+            nn[dfc] = np.where(k == 1, np.minimum(ni[dfc] + 1, N_MAX), 0)
+        return best, act, Bn, An, nn
+
+    def fixed_costs(self, t, b, E):
+        """Biofuel premium and ETS cost (EUR) for share b and energy E."""
+        st, mk = self.st, self.mk
+        bio = st.c_bio * b * E / 1e3
+        ets = mk.ets_price[t] * mk.ets_share[t] * (1 - b) * st.ttw_co2 * E / 1e6
+        return bio + ets
+
+    def q_values(self, t, V_next, B, A, n):
+        """Expected cost of each biofuel share, before E is known. Shape (..., len(B_GRID))."""
+        B, A, n = (np.asarray(v, float)[..., None] for v in (B, A, n))
+        out = []
+        for b in B_GRID:
+            c, *_ = self.stage(t, V_next, B, A, n, b, self.E_nodes)
+            c = c + self.fixed_costs(t, b, self.E_nodes)
+            out.append((c * self.E_w).sum(-1))
+        return np.stack(out, -1)
+
+    # ---------------------------------------------------------------- backward induction
+    def solve(self) -> Solution:
+        nB, nA = len(self.B_grid), len(self.A_grid)
+        V = np.zeros((self.T + 1, nB, nA, N_MAX + 1))
+        p_T = self.mk.pool_price[-1]
+        V[self.T] = (-p_T * self.B_grid[:, None, None]
+                     + self.ru.repay_ratio * (p_T + self.mk.phi) * self.A_grid[None, :, None]
+                     + 0 * np.arange(N_MAX + 1)[None, None, :])
+        b_star = np.zeros((self.T, nB, nA, N_MAX + 1))
+        Bg, Ag, Ng = np.meshgrid(self.B_grid, self.A_grid, np.arange(N_MAX + 1), indexing="ij")
+        for t in range(self.T - 1, -1, -1):
+            Q = self.q_values(t, V[t + 1], Bg, Ag, Ng)
+            k = Q.argmin(-1)
+            V[t] = np.take_along_axis(Q, k[..., None], -1)[..., 0]
+            b_star[t] = B_GRID[k]
+        return Solution(V, b_star, self.B_grid, self.A_grid)
+
+    # ---------------------------------------------------------------- forward simulation
+    def simulate(self, sol: Solution, n_ships=5000, seed=0, sigma_scale=1.0):
+        """Simulate a population; exiting ships are replaced by new ones with an empty bank."""
+        rng = np.random.default_rng(seed)
+        B = np.zeros(n_ships); A = np.zeros(n_ships); n = np.zeros(n_ships)
+        rows = []
+        for t in range(self.T):
+            Q = self.q_values(t, sol.V[t + 1], B, A, n)
+            b = B_GRID[Q.argmin(-1)]
+            E = self.st.E_median_MJ * np.exp(sigma_scale * self.st.sigma_e * rng.standard_normal(n_ships))
+            cost = np.zeros(n_ships); act = np.zeros(n_ships, int)
+            Bn = np.zeros(n_ships); An = np.zeros(n_ships); nn = np.zeros(n_ships)
+            for bv in np.unique(b):
+                m = b == bv
+                c, a_, Bn[m], An[m], nn[m] = self.stage(t, sol.V[t + 1], B[m], A[m], n[m], bv, E[m])
+                act[m] = a_
+                cost[m] = self.fixed_costs(t, bv, E[m])
+            rows.append({"year": int(self.years[t]), "mean_b": b.mean(),
+                         "share_bank_or_sell": (act == BANK_SELL).mean(), "share_buy": (act == BUY).mean(),
+                         "share_pay": (act == PAY).mean(), "share_borrow": (act == BORROW).mean(),
+                         "mean_bank_t": Bn.mean(), "mean_fixed_cost_eur": cost.mean()})
+            stay = rng.random(n_ships) >= self.mk.exit_hazard
+            B, A, n = np.where(stay, Bn, 0.0), np.where(stay, An, 0.0), np.where(stay, nn, 0.0)
+        import pandas as pd
+        return pd.DataFrame(rows)
+
+
+def interp_V(V, B_grid, A_grid, Bq, Aq, nq):
+    """Bilinear interpolation of V(B, A, n) at (Bq, Aq) for integer n; clamps outside the grid."""
+    Bq, Aq, nq = np.broadcast_arrays(np.asarray(Bq, float), np.asarray(Aq, float), np.asarray(nq))
+    nq = np.clip(nq.astype(int), 0, V.shape[2] - 1)
+    ib = np.clip(np.searchsorted(B_grid, Bq) - 1, 0, len(B_grid) - 2)
+    ia = np.clip(np.searchsorted(A_grid, Aq) - 1, 0, len(A_grid) - 2)
+    wb = np.clip((Bq - B_grid[ib]) / (B_grid[ib + 1] - B_grid[ib]), 0, 1)
+    wa = np.clip((Aq - A_grid[ia]) / (A_grid[ia + 1] - A_grid[ia]), 0, 1)
+    v00 = V[ib, ia, nq]; v10 = V[ib + 1, ia, nq]; v01 = V[ib, ia + 1, nq]; v11 = V[ib + 1, ia + 1, nq]
+    # beyond the largest bank point, extrapolate linearly (a large bank keeps its marginal value)
+    over = np.maximum(Bq - B_grid[-1], 0)
+    slope = (V[-1, ia, nq] - V[-2, ia, nq]) / (B_grid[-1] - B_grid[-2])
+    v = (1 - wb) * ((1 - wa) * v00 + wa * v01) + wb * ((1 - wa) * v10 + wa * v11)
+    return v + over * slope
