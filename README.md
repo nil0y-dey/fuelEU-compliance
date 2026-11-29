@@ -7,7 +7,7 @@ uncertainty. Target journal: *Transportation Research Part D*.
 Author: Niloy Dey, Department of Industrial and Production Engineering, Shahjalal University of
 Science and Technology (ORCID 0009-0002-8781-9408).
 
-**Status (30 Nov 2026):** data collection.
+**Status (30 Nov 2026):** data processed; model specification next.
 
 ## Layout
 
@@ -22,6 +22,8 @@ Science and Technology (ORCID 0009-0002-8781-9408).
 
 ```bash
 pip install -r requirements.txt
+python src/data_process.py          # MRV ship-year panel + FuelEU pseudo-balances (about 1 min)
+python src/calibrate_shocks.py      # shock parameters for the model (needs the step above)
 python src/build_india_ccts.py      # needs pdftotext (poppler-utils)
 ```
 
