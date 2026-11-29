@@ -1,4 +1,170 @@
-# Model specification
+# Model specification (v1, 30 Nov 2026)
 
-To be written after data processing: every equation, parameter (value + source) and hand-checked test case.
-See `proposal/proposal_v2_fueleu_trd.pdf`, Section 5, for the current model.
+Ship-level, multi-year compliance with FuelEU Maritime under uncertainty, closed with a pool market.
+Every rule cites Regulation (EU) 2023/1805 (FuelEU) or Directive (EU) 2023/959 (ETS); every parameter
+gives its value and source. Items marked **[decide]** need a choice before coding.
+
+---
+
+## 1. Time, agents, units
+
+- **Years** t = 2025, …, 2039 (T = 15). Covers the limit steps in 2030 and 2035. Terminal value in §7.
+- **Agents.** Ships grouped into representative types k = (ship group × fuel technology × size class).
+  Each type has many identical-ex-ante ships that differ only in their shock draws.
+- **Units.** Energy E in MJ (scope energy, §3). Intensity g in gCO2eq/MJ. Balances in tCO2eq:
+  CB = (G − g) · E / 10⁶. Money in EUR (2025 prices).
+
+## 2. Regulatory parameters (fixed by law)
+
+| Symbol | Value | Source |
+|---|---|---|
+| G_t (limit) | 89.34 (2025–29), 85.69 (2030–34), 77.94 (2035–39) gCO2eq/MJ | FuelEU Art. 4(2); `data/raw/regulation/fueleu_limits.csv` |
+| π(g, n) penalty per tCO2eq of remaining deficit | 2,400 · 10⁶ / (41,000 · g) × (1 + (n−1)/10); ≈ €642 at g = 91.16 | Annex IV(B)(a), Art. 23(2) |
+| Borrow cap | A_t ≤ 0.02 · G_t · E_t / 10⁶ | Art. 20(2)(a) |
+| Repayment | 1.1 · A_t deducted next year | Art. 20(2) |
+| No consecutive borrowing | A_t = 0 if A_{t−1} > 0 | Art. 20(2)(b) |
+| No borrowing in a pool year | A_t = 0 if ship pools in t | Art. 21(7) |
+| Borrow then leave EU | avoided penalty × 1.1 due | Art. 20(4) |
+| Banking | surplus to the same ship, carried forward | Art. 20(1), 21(6) |
+| ETS surrender share θ_t | 0.70 (2025), 1.00 (2026+) of in-scope CO2 (CH4, N2O from 2026) | Dir. 2023/959 Art. 3gb |
+
+## 3. Data-based primitives (from `src/data_process.py`, `src/calibrate_shocks.py`)
+
+**Scope energy.** ln E_it = μ_k + η_t + τ_{k,t} + u_it, with u_it i.i.d. N(0, σ_e,k²).
+
+| Parameter | Value | Source |
+|---|---|---|
+| σ_e (idiosyncratic) | 0.48 all years (robust 0.41); 0.44 excl. 2020, 2021, 2024. By group 0.35 (ro-ro) – 0.58 (LNG carrier) | `shock_params.csv` |
+| σ_Δη (common, year-on-year) | 0.051 (base); grid {0, 0.05, 0.10, 0.20} in experiments | `shock_params.csv` |
+| σ_Δτ (type) | 0.096 | `shock_params.csv` |
+| Persistence beyond ship effect | none (ρ ≈ 0; estimate biased down by short panel) | `shock_params.csv` |
+| Intensity shock σ_ν | 0.13 g/MJ (oil), 1.15 g/MJ (LNG), robust | `shock_params.csv` |
+| Exit hazard h (ship leaves EU scope next year) | 0.25 | `shock_attrition.csv` |
+
+Note: σ_e is an upper bound on true uncertainty (redeployment is not separable in public data).
+Robustness: σ_e × {0.5, 0.75, 1}.
+
+**Baseline intensity before biofuel** g⁰_k: oil ships 91.5 g/MJ (median; 10–90%: 90.9–91.7);
+LNG ships 84.4 (10–90%: 80.9–88.8). From the 2025 panel.
+
+**Representative types (2025, FuelEU candidates, 13,466 ships)** — share of scope energy:
+container-oil 30%, ro-pax/ro-ro-oil 19%, tanker-oil 17%, bulk-oil 8%, passenger-oil 6%,
+gas-LNG 5%, general cargo-oil 4%, container-LNG 3%, others < 3% each.
+**[decide]** First version: 6 types = {container, ro-pax/ro-ro, tanker, bulk/other} × oil + {LNG
+pooled} + {passenger-oil}, each split into 2 size classes by median E → 12 types.
+
+## 4. Decisions and timing within year t
+
+1. Ship observes state s_t = (B_t, A_{t−1}, n_t, z_t) (§5) and its type k.
+2. **Fuel decision before shocks:** biofuel energy share b_t ∈ {0, 0.05, …, b_max}, b_max = 0.30
+   (B30, the common blend; **[decide]** allow B100 = 1.0 as an extension). LNG ships choose bio-LNG
+   share instead.
+3. Shocks realise: E_t, g_t = (1 − b_t)·g⁰_k + b_t·g_bio + ν_t.
+4. CB_t = (G_t − g_t)·E_t/10⁶. Adjusted balance ACB_t = CB_t + B_t − 1.1·A_{t−1}.
+5. **Flexibility choice after shocks**, given ACB_t:
+   - ACB_t ≥ 0: bank x ≤ ACB_t, sell ACB_t − x into a pool at p_t (or keep all).
+   - ACB_t < 0, deficit D = −ACB_t:
+     (a) **borrow** A_t = D if A_{t−1} = 0 and D ≤ 0.02·G_t·E_t/10⁶ (all-or-nothing; partial = robustness);
+     (b) **buy** D in a pool at p_t + φ;
+     (c) **pay** π(g_t, n_t)·D;
+     (mixing (b) and (c) is allowed; borrowing excludes pooling in the same year).
+6. Pay costs; state updates; with probability h the ship leaves EU scope (exit, §7).
+
+## 5. State and transitions
+
+s_t = (B_t, A_{t−1}, n_t, z_t)
+- B_{t+1} = x (banked amount); B = 0 after any deficit year.
+- A_t = borrowed amount (0 or D); its presence bars borrowing next year.
+- n_{t+1} = n_t + 1 if a penalty was paid in t, else 0 (n capped at 5).
+- z_t: common-shock state (3-point Markov chain matching σ_Δη; i.i.d. in base case).
+Grids: B on 25 points (0 to 3 × median |CB| of the type), A on the same grid; shocks by 7-point
+Gauss–Hermite quadrature.
+
+## 6. Costs per year
+
+C_t = E_t·b_t·c_bio,i  (biofuel premium)
+    + p^ETS_t · θ_t · e^TtW_t(b_t)          (ETS; bio TtW CO2 zero-rated)
+    + p_t·(−sold) + (p_t + φ)·bought        (pool)
+    + π(g_t, n_t)·(remaining deficit)        (penalty)
+
+**Biofuel cost.** From MMMC 2025 averages (`fuel_prices_2025.csv`): B30 premium $311 per t VLSFO-eq,
+abatement $363/tCO2eq ⇒ g_bio ≈ 21.7 g/MJ and a premium ≈ €22.4 per GJ of biofuel (USD/EUR 1.13).
+Ships differ in bunkering access: c_bio,i = 22.4·exp(ω_i), ω_i ~ N(−s²/2, s²); **s is calibrated**
+(§9). Bio-LNG for LNG ships: abatement $237/tCO2eq ⇒ premium per GJ derived the same way.
+
+**ETS.** p^ETS: €74.35 (2025), then a path {flat €80, rising to €126 by 2030} as scenarios
+(`eua_prices.csv`; 2030 consensus ~€126).
+
+**Discount factor** β = 0.92 (8% cost of capital). **[decide]**
+
+## 7. Exit and terminal value
+
+- With probability h = 0.25 a ship leaves EU scope at year end. Banked surplus is then worthless
+  (bound to the ship; Art. 20(1)); an outstanding borrowing triggers the Art. 20(4) payment.
+  This exit risk discounts the value of banking — a mechanism not in the permit-banking literature.
+- Terminal value at T: V_{T+1}(B) = β·(1 − h)·E[p_{T+1}]·B (bank valued at the expected pool price);
+  robustness: V = 0 and T = 2044.
+
+## 8. Ship problem (Bellman)
+
+V_t(s) = min_b E_{E,g} [ min_{x ∈ F(s, ACB)} { C_t(b, x) } + β·(1 − h)·E_z V_{t+1}(s′) + β·h·X(s′) ]
+
+where F encodes §4 step 5 and X is the exit payoff (Art. 20(4) payment if A > 0, else 0).
+
+## 9. Pool market and calibration
+
+**Clearing.** Each year and common state z, the pool price p_t(z) equates surplus sold with deficit
+bought over all types (weights = 2025 ship counts):
+Σ_k w_k S_k(p, z) = Σ_k w_k D_k(p + φ, z). Ships take p_t(z) as given and expect the equilibrium
+price function (rational expectations); solve by iterating on p_t(z).
+Penalty bounds the price: p + φ ≤ π.
+
+**Parameters calibrated to 2025 targets (each pins one parameter):**
+
+| Parameter | Target | Value |
+|---|---|---|
+| s (spread of biofuel cost across ships) | pool price ≈ €208/tCO2eq (2025 avg) | MMMC 2026 |
+| φ (intermediation spread) | gap between quoted and post-deadline price (≈ €208 vs €170) | MMMC 2026 |
+| check, not fitted | share pooling 92%, borrowing 2%, no request 7% | EC via Skuld |
+| check, not fitted | LNG surplus ≈ ⅓ of required reduction | MMMC 2026 |
+| check, not fitted | biodiesel = 68% of compliance fuel | MMMC 2026 |
+| out of sample | 2026 outcomes when published | — |
+
+**Early evidence for the borrowing check:** in the 2025 panel only 17% of deficit ships have a deficit
+within the 2% cap; an oil ship at 91.5 g/MJ is 2.4% above the 2025 limit. The all-or-nothing cap thus
+excludes most ships, consistent with the observed ~2% borrowing (Hypothesis H3).
+
+## 10. Rule experiments (Section 5 of the proposal)
+
+| Code | Rules |
+|---|---|
+| R0 | Free banking and borrowing (no cap, ratio 1, consecutive and pooled borrowing allowed), no exit loss |
+| R1 | R0 + surplus bound to ship (exit loss) |
+| R2 | R1 + 2% cap, all-or-nothing |
+| R3 | R2 + 1.1 repayment, no consecutive borrowing |
+| R4 | R3 + no borrowing in a pool year (= FuelEU without escalation) |
+| R5 | R4 + penalty escalation (= FuelEU) |
+| P2, P3 | R5 with penalty = κ·(average pool price), κ ∈ {2, 3}; band [floor, ceiling] (CCTS-, Korea-style) |
+| Risk | two-regime hazard (IMO framework changes the limit path) with annual probability h_reg ∈ {0, 0.1, 0.2} |
+
+**Outputs per experiment:** expected discounted cost per ship and fleet; biofuel timing (b_t path);
+banking stock; share of ships paying penalties; pool price path; distribution of costs (risk).
+
+## 11. Hypotheses (proposal v2) and where they are tested
+
+- H1 threshold policy → policy functions b*(s), x*(s) under R5.
+- H2 precautionary banking ↑ with σ_e and before 2030/2035 → R5 across σ_e grid.
+- H3 all-or-nothing cap → borrowing rare → R2 vs R1; check against 2%.
+- H4 pooling value ↓ with common-shock share → σ_Δη grid.
+- H5 price-linked penalty → P2/P3 vs R5.
+
+## 12. Implementation plan
+
+1. `src/model/params.py` — all parameters above, loaded from `data/raw` and `data/processed`.
+2. `src/model/ship_dp.py` — single type, fixed price path; backward induction; unit tests with
+   hand-checked cases (deterministic E, one year; borrowing eligibility; escalation).
+3. `src/model/market.py` — price-function iteration across types.
+4. `src/experiments/run_rules.py` — R0–R5, P2–P3, robustness; writes `results/`.
+
+Go/no-go check after step 2: does the policy show a non-trivial structure (thresholds that move
+with σ_e, exit risk and the 2030 step)? If not, re-scope before steps 3–4.
