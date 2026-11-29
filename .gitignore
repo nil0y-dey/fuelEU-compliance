@@ -1,0 +1,21 @@
+# generated data (rebuilt by code)
+data/processed/*
+!data/processed/.gitkeep
+# python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+# latex build files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+# os
+.DS_Store
+Thumbs.db
+# kept offline (never pushed)
+proposal/
+literature/
+manuscript/
