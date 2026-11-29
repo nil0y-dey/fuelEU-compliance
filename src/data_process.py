@@ -22,9 +22,11 @@ These are reconstructions, not official balances. Because biofuel use is not vis
 balances are best read as balances before biofuel blending (the model's abatement decision).
 """
 from pathlib import Path
-import re
+import warnings
 import numpy as np
 import pandas as pd
+
+warnings.filterwarnings("ignore", category=UserWarning, module="openpyxl")
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
