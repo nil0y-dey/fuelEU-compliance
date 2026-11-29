@@ -50,14 +50,16 @@ LNG ships 84.4 (10–90%: 80.9–88.8). From the 2025 panel.
 **Representative types (2025, FuelEU candidates, 13,466 ships)** — share of scope energy:
 container-oil 30%, ro-pax/ro-ro-oil 19%, tanker-oil 17%, bulk-oil 8%, passenger-oil 6%,
 gas-LNG 5%, general cargo-oil 4%, container-LNG 3%, others < 3% each.
-**[decide]** First version: 6 types = {container, ro-pax/ro-ro, tanker, bulk/other} × oil + {LNG
-pooled} + {passenger-oil}, each split into 2 size classes by median E → 12 types.
+**Decided:** 14 types = {container, ro-pax/ro-ro, tanker, bulk/other, passenger} × oil, plus LNG
+split at 85 g/MJ into low-slip (keeps surplus after 2030) and high-slip (in deficit from 2030), each
+split into small/large at the group's median E. Built by `src/model/params.py::ship_types()`.
 
 ## 4. Decisions and timing within year t
 
 1. Ship observes state s_t = (B_t, A_{t−1}, n_t, z_t) (§5) and its type k.
 2. **Fuel decision before shocks:** biofuel energy share b_t ∈ {0, 0.05, …, b_max}, b_max = 0.30
-   (B30, the common blend; **[decide]** allow B100 = 1.0 as an extension). LNG ships choose bio-LNG
+   (B30, the common blend; enough to meet the limits to 2039 — the 2035 limit needs b ≈ 0.20 on an
+   oil ship; B100 is an extension). LNG ships choose bio-LNG
    share instead.
 3. Shocks realise: E_t, g_t = (1 − b_t)·g⁰_k + b_t·g_bio + ν_t.
 4. CB_t = (G_t − g_t)·E_t/10⁶. Adjusted balance ACB_t = CB_t + B_t − 1.1·A_{t−1}.
@@ -95,7 +97,10 @@ Ships differ in bunkering access: c_bio,i = 22.4·exp(ω_i), ω_i ~ N(−s²/2, 
 **ETS.** p^ETS: €74.35 (2025), then a path {flat €80, rising to €126 by 2030} as scenarios
 (`eua_prices.csv`; 2030 consensus ~€126).
 
-**Discount factor** β = 0.92 (8% cost of capital). **[decide]**
+**Discount factor** β = 1/1.08 (8% cost of capital); robustness 5% and 12%.
+
+**Pool fee** F: fixed cost per ship and year of joining a pool (verifier, contracts, broker);
+placeholder €3,000, calibrated to the share of ships that pay the penalty instead (~3.5% in 2025).
 
 ## 7. Exit and terminal value
 
@@ -124,6 +129,7 @@ Penalty bounds the price: p + φ ≤ π.
 | Parameter | Target | Value |
 |---|---|---|
 | s (spread of biofuel cost across ships) | pool price ≈ €208/tCO2eq (2025 avg) | MMMC 2026 |
+| F (pool fee) | share paying the penalty ≈ 3.5% (half of the 7% with no request) | EC via Skuld; MMMC 2026 |
 | φ (intermediation spread) | gap between quoted and post-deadline price (≈ €208 vs €170) | MMMC 2026 |
 | check, not fitted | share pooling 92%, borrowing 2%, no request 7% | EC via Skuld |
 | check, not fitted | LNG surplus ≈ ⅓ of required reduction | MMMC 2026 |
@@ -168,3 +174,11 @@ banking stock; share of ships paying penalties; pool price path; distribution of
 
 Go/no-go check after step 2: does the policy show a non-trivial structure (thresholds that move
 with σ_e, exit risk and the 2030 step)? If not, re-scope before steps 3–4.
+
+**Result (30 Nov 2026, `src/experiments/go_no_go.py`): GO.** With a flat pool price the policy is
+trivial (no biofuel, no banking). With a price path that steps up at 2030 and 2035: ships bank
+before each step and draw down after it; exit risk cuts the bank held in 2029 from ~18,000 t to
+~500 t for a large high-slip LNG ship; banking rises with shock size (16,400 → 18,100 t when σ
+doubles); biofuel is bang-bang (0 or B30) at a price threshold, so heterogeneous biofuel cost is
+needed for smooth fleet behaviour. The policy depends heavily on the price path, so step 3 (market
+equilibrium) is essential.
