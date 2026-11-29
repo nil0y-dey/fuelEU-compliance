@@ -1,0 +1,5 @@
+fuel,location,price,unit,premium_over_vlsfo_usd,abatement_cost_usd_per_tco2eq,source,url,accessed,note
+B30 biodiesel blend,Rotterdam,785,USD per t VLSFO-eq,311,363,"Maersk Mc-Kinney Moller Center (2026), corrected 14 Jul 2026",https://www.zerocarbonshipping.com/news/countdown-what-did-we-learn-from-the-first-year-of-fueleu,2026-11-30,2025 average
+Bio-LNG,NW Europe,1155,USD per t VLSFO-eq,681,237,"Maersk Mc-Kinney Moller Center (2026), corrected 14 Jul 2026",https://www.zerocarbonshipping.com/news/countdown-what-did-we-learn-from-the-first-year-of-fueleu,2026-11-30,"2025 average; premium over fossil LNG 545 USD"
+VLSFO (implied),Rotterdam,474,USD per t,0,,derived: 785 - 311,,2026-11-30,Implied from B30 premium; replace with direct series if found
+Fossil LNG (implied),NW Europe,610,USD per t VLSFO-eq,136,,derived: 1155 - 545,,2026-11-30,Implied from bio-LNG premium
