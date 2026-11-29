@@ -22,17 +22,30 @@ Raw files are kept exactly as downloaded. Record every new file here: source, UR
 - `india_ccts_obligated_entities.csv/.xlsx` — 489 plants extracted by `src/build_india_ccts.py`.
 - **Downloaded:** 29 Nov 2026.
 
-## `raw/regulation/` — legal texts (Official Journal of the EU, downloaded 30 Nov 2026)
+## `raw/regulation/` — legal texts and rule parameters
 
-| File | URL |
-|---|---|
-| `FuelEU_Regulation_2023-1805.pdf` | https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023R1805 |
-| `EU_ETS_Directive_2023-959.pdf` | https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023L0959 |
-
-## `raw/market/` — market and outcome data (to add)
-
-| Item | Source | Status |
+| File | Content | Source |
 |---|---|---|
-| FuelEU first-year outcomes (pooling/borrowing shares, pool prices) | Mærsk Mc-Kinney Møller Center: https://www.zerocarbonshipping.com/news/countdown-what-did-we-learn-from-the-first-year-of-fueleu | save as PDF |
-| EU ETS allowance (EUA) prices | to be chosen | pending |
-| Marine fuel price spreads (VLSFO, LNG, bio-blends) | to be chosen | pending |
+| `FuelEU_Regulation_2023-1805.pdf` | Regulation (EU) 2023/1805, OJ L 234, 22.9.2023 | https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023R1805 |
+| `EU_ETS_Directive_2023-959.pdf` | Directive (EU) 2023/959 (ETS incl. shipping) | https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023L0959 |
+| `fueleu_limits.csv` | GHG intensity limit by year (Art. 4(2)) | transcribed from the Regulation |
+| `fueleu_rules.csv` | Penalty, escalation, banking, borrowing, pooling and ETS phase-in parameters with article references | transcribed from the Regulation and Directive |
+| `fueleu_annexII_default_factors.csv` | Default LCV, WtT and TtW factors for HFO, LFO, MGO and fossil LNG by engine type (Annex II) | transcribed from the Regulation |
+
+Check: with GWP 25 (CH4) and 298 (N2O) these factors give well-to-wake intensities of 91.74 (HFO),
+91.39 (LFO), 90.77 (MGO) and 76.1–89.2 gCO2eq/MJ (LNG, by engine type). PDFs downloaded 30 Nov 2026.
+
+## `raw/market/` — market and outcome data (collected 30 Nov 2026)
+
+| File | Content | Main source |
+|---|---|---|
+| `fueleu_first_year_outcomes.csv` | 2025 shares pooling (92%), borrowing (2%), no request (7%); pool price 208 EUR/tCO2eq average, 170 low in May 2026; 3.22 MtCO2eq required reduction | Maersk Mc-Kinney Moller Center (8 Jul 2026, corrected 14 Jul); European Commission data via Skuld |
+| `eua_prices.csv` | EU ETS allowance annual average price 2023–2025 | EEA ETC-CM ETS Report 2025; ICAP |
+| `fuel_prices_2025.csv` | 2025 average B30 and bio-LNG prices, premia and abatement cost; implied VLSFO and LNG | Maersk Mc-Kinney Moller Center (2026) |
+| `fx_rates.csv` | USD/EUR 2025 (implied) | ICAP |
+
+Each row carries its source URL and access date.
+
+**Still to collect:** a direct VLSFO/MGO/LNG price series (2024–2026), the ECB USD/EUR annual
+rate, the 2026 EUA average once the year closes, and the European Commission's FuelEU 2025 report
+when published.
