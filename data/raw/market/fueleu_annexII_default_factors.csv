@@ -1,8 +1,0 @@
-fuel,pathway,consumer,LCV_MJ_per_g,WtT_gCO2eq_per_MJ,Cf_CO2_g_per_gfuel,Cf_CH4_g_per_gfuel,Cf_N2O_g_per_gfuel,Cslip_pct_of_fuel_mass,source
-HFO,ISO 8217 RME-RMK,all ICEs,0.0405,13.5,3.114,0.00005,0.00018,,"Reg. (EU) 2023/1805 Annex II, OJ L 234 p. 90"
-LFO,ISO 8217 RMA-RMD,all ICEs,0.041,13.2,3.151,0.00005,0.00018,,"Reg. (EU) 2023/1805 Annex II, OJ L 234 p. 90"
-MDO/MGO,ISO 8217 DMX-DMB,all ICEs,0.0427,14.4,3.206,0.00005,0.00018,,"Reg. (EU) 2023/1805 Annex II, OJ L 234 p. 90"
-LNG,fossil,Otto dual-fuel medium speed,0.0491,18.5,2.750,0,0.00011,3.1,"Reg. (EU) 2023/1805 Annex II, OJ L 234 p. 91"
-LNG,fossil,Otto dual-fuel slow speed,0.0491,18.5,2.750,0,0.00011,1.7,"Reg. (EU) 2023/1805 Annex II, OJ L 234 p. 91"
-LNG,fossil,Diesel dual-fuel slow speed,0.0491,18.5,2.750,0,0.00011,0.2,"Reg. (EU) 2023/1805 Annex II, OJ L 234 p. 91"
-LNG,fossil,LBSI,0.0491,18.5,2.750,0,0.00011,2.6,"Reg. (EU) 2023/1805 Annex II, OJ L 234 p. 91"
