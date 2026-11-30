@@ -276,8 +276,40 @@ other mechanisms redundant: without pools, ships bank 3.5 Mt, 14% borrow and 2.8
 (close to the observed ~3.5% penalty share, consistent with penalty payers being ships without
 pool access).
 
+**Accounting fix (same day).** The first R0 run did not credit banked surplus that leaves the model
+(still banked at the end of 2039, or held by an exiting ship under transferable banking), which
+made R0 look 1.3% dearer. `cost_bank_credit` now values it at the pool price; rerun R0.
+
 **Consequence for the paper.** The proposal's RQ2 (rules matter) and RQ4 (penalty design matters)
 are not supported in the calibrated model; the robust result is that pooling dominates and makes
 the flexibility design nearly irrelevant. Caveats before relying on this: no common biofuel-price
 shock yet (the one force that could make banking valuable); pool modelled as frictionless apart
 from F and phi; no-pooling runs value terminal banks at the default pool price.
+
+## 16. Common biofuel-price shock (30 Nov 2026, `src/experiments/bio_shock_test.py`)
+
+All ships share a biofuel-premium multiplier m_z (3-state Rouwenhorst chain, persistence 0.6,
+stationary sd sigma of log m). The pool price moves with the marginal biofuel cost,
+p_z = (m_z c_gross − s_ETS)/0.0698. Partial equilibrium: prices do not respond to banking, so
+banking is overstated — an upper bound. 12 common paths × 150 ships per class; 14 types × 5 classes.
+
+| sigma | 2030 price low/mid/high | PV private cost R5 (FuelEU) | PV private cost R0 (flexible) | R0 saving | mean fleet bank R5 / R0 (Mt) |
+|---|---|---|---|---|---|
+| 0 | 203 / 203 / 203 | 80.15 | 80.10 | 0.05 | 0.04 / 0.6 |
+| 0.15 | 145 / 200 / 268 | 80.05 | 79.62 | 0.43 | 0.2 / 4.1 |
+| 0.30 | 94 / 191 / 338 | 79.39 | 78.06 | 1.34 | 4.6 / 15.8 |
+| 0.45 | 52 / 176 / 410 | 77.44 | 74.51 | 2.93 | 12.3 / 30.8 |
+
+(EUR bn, 2025–2039, includes ETS ≈ 62 bn; real compliance cost ≈ 18 bn.)
+
+**Reading.** With volatile biofuel prices, banking becomes valuable: ships blend more in cheap years
+and bank. FuelEU's ship-bound surplus (lost when a ship leaves EU trade) forfeits much of that
+value: at sigma = 0.30 the flexible rules save ~EUR 1.3 bn (~7% of real compliance cost), rising
+steeply with volatility. So the "flexibility design is irrelevant" result holds only with stable
+biofuel prices; the paper's question becomes how much biofuel-price risk there is and what the
+ship-bound rule then costs.
+
+**Needed before these numbers are publishable:** (1) sigma estimated from biofuel price data;
+(2) general equilibrium with the shock (price responds to banking: p_t(z) cleared by approximate
+aggregation over simulated paths), since partial equilibrium overstates banking (max banks of
+40–100 Mt are not credible).
