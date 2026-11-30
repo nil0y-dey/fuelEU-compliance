@@ -250,3 +250,34 @@ all-or-nothing cap (~1%). In practice FuelEU's flexibility works almost entirely
 To test next: (i) R0 (bank transferable, no exit loss) to measure what ship-bound banking costs;
 (ii) biofuel-price uncertainty as a common shock, the one force that could make banking valuable
 again; (iii) the price-linked penalty counterfactual.
+
+## 15. First experiment results (30 Nov 2026, `src/experiments/run_rules.py`)
+
+Present value 2025–2039 of real compliance cost (biofuel premium + pool fees + intermediation; ETS
+and penalties reported separately), calibrated model:
+
+| Experiment | Rules | PV real cost (EUR bn) | Notes |
+|---|---|---|---|
+| R5 | FuelEU | 17.86 | bank ≤ 0.09 Mt, borrowing 0.9%, no penalties |
+| R3 | R5 without escalation | 17.86 | identical |
+| R2 | + 1.0 repayment, consecutive borrowing allowed | 17.86 | borrowing 1.7% |
+| R1 | + partial borrowing within the 2% cap | 17.86 | borrowing 2.3% |
+| R0 | + surplus transferable / not lost on exit | 18.09 | bank up to 1.6 Mt; prices 2030/35 lower by €2/€5 |
+| P2, P3 | penalty = 2x / 3x pool price | 17.85 / 17.87 | penalty never binds |
+| R5_scarce, P2_scarce | biofuel 50% dearer | 26.41 / 26.41 | prices €345–397, still below the penalty |
+| NoPool_R5 | FuelEU without pooling | 20.53 (+0.16 penalties) | bank 3.5 Mt, borrowing 14%, 2.8% pay penalty |
+| NoPool_R0 | flexible rules without pooling | 20.88 | |
+
+**Reading.** With pooling, FuelEU's banking, borrowing and penalty design changes aggregate cost by
+under 0.1% (R0 at +1.3% is driven by extra early abatement to bank). The pool price is pinned by
+the marginal biofuel cost, which stays far below the fixed penalty, so a price-linked penalty is
+irrelevant too. Pooling is worth about EUR 2.7 bn (13% of real compliance cost) and is what makes the
+other mechanisms redundant: without pools, ships bank 3.5 Mt, 14% borrow and 2.8% pay penalties
+(close to the observed ~3.5% penalty share, consistent with penalty payers being ships without
+pool access).
+
+**Consequence for the paper.** The proposal's RQ2 (rules matter) and RQ4 (penalty design matters)
+are not supported in the calibrated model; the robust result is that pooling dominates and makes
+the flexibility design nearly irrelevant. Caveats before relying on this: no common biofuel-price
+shock yet (the one force that could make banking valuable); pool modelled as frictionless apart
+from F and phi; no-pooling runs value terminal banks at the default pool price.
