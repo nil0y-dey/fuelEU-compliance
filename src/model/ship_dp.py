@@ -26,8 +26,11 @@ class Solution:
 
 class ShipDP:
     def __init__(self, st: ShipType, market: Market | None = None, rules: Rules | None = None,
-                 years=YEARS, nB=30, nA=20, nq=9):
+                 years=YEARS, nB=30, nA=20, nq=9, logit_scale=0.0):
+        """logit_scale (EUR per GJ of the ship's median energy): if > 0, the biofuel choice is a
+        logit over the b grid (unobserved cost differences), which smooths fleet supply."""
         self.st, self.mk, self.ru = st, market or Market(), rules or Rules()
+        self.lam = logit_scale * st.E_median_MJ / 1e3
         self.years = np.asarray(years)
         self.T = len(self.years)
         self.G = limits(self.years)
@@ -40,7 +43,7 @@ class ShipDP:
         self.E_w = w / np.sqrt(np.pi)
 
     # ---------------------------------------------------------------- one year, after shocks
-    def stage(self, t, V_next, B, A, n, b, E):
+    def stage(self, t, V_next, B, A, n, b, E, rng=None):
         """Best flexibility action after E is known. Broadcasts over B, A, n, E.
         Returns (cost incl. discounted continuation, action, B', A', n')."""
         mk, ru, st = self.mk, self.ru, self.st
@@ -70,9 +73,20 @@ class ShipDP:
             sold = a_s[..., None] - cands
             c = -p * sold + mk.pool_fee * (sold > 1e-9) + W(cands, 0.0, 0)
             c = np.where(np.isnan(cands), np.inf, c)
-            k = np.argmin(c, axis=-1)
-            best[sur] = np.take_along_axis(c, k[..., None], -1)[..., 0]
-            Bn[sur] = np.take_along_axis(cands, k[..., None], -1)[..., 0]
+            if self.lam > 0:                       # logit over bank amounts (smooth banking)
+                m = c.min(-1, keepdims=True)
+                pr = np.exp(-(c - m) / self.lam)
+                best[sur] = (m - self.lam * np.log(pr.sum(-1, keepdims=True)))[..., 0]
+                if rng is not None:
+                    pr /= pr.sum(-1, keepdims=True)
+                    u = rng.random(pr.shape[:-1])[..., None]
+                    k = (pr.cumsum(-1) < u).sum(-1).clip(0, pr.shape[-1] - 1)
+                else:
+                    k = np.argmin(c, axis=-1)
+            else:
+                k = np.argmin(c, axis=-1)
+                best[sur] = np.take_along_axis(c, k[..., None], -1)[..., 0]
+            Bn[sur] = np.take_along_axis(np.nan_to_num(cands), k[..., None], -1)[..., 0]
 
         # deficit: buy, pay, or borrow
         dfc = ~sur
@@ -116,6 +130,21 @@ class ShipDP:
             out.append((c * self.E_w).sum(-1))
         return np.stack(out, -1)
 
+    def softmin(self, Q):
+        """Expected cost under logit choice (= min when logit_scale is 0)."""
+        if self.lam <= 0:
+            return Q.min(-1)
+        m = Q.min(-1, keepdims=True)
+        return (m - self.lam * np.log(np.exp(-(Q - m) / self.lam).sum(-1, keepdims=True)))[..., 0]
+
+    def choose_b(self, Q, rng):
+        if self.lam <= 0:
+            return B_GRID[Q.argmin(-1)]
+        z = -(Q - Q.min(-1, keepdims=True)) / self.lam
+        pr = np.exp(z); pr /= pr.sum(-1, keepdims=True)
+        u = rng.random(Q.shape[0])[:, None]
+        return B_GRID[(pr.cumsum(-1) < u).sum(-1).clip(0, len(B_GRID) - 1)]
+
     # ---------------------------------------------------------------- backward induction
     def solve(self) -> Solution:
         nB, nA = len(self.B_grid), len(self.A_grid)
@@ -129,7 +158,7 @@ class ShipDP:
         for t in range(self.T - 1, -1, -1):
             Q = self.q_values(t, V[t + 1], Bg, Ag, Ng)
             k = Q.argmin(-1)
-            V[t] = np.take_along_axis(Q, k[..., None], -1)[..., 0]
+            V[t] = self.softmin(Q)
             b_star[t] = B_GRID[k]
         return Solution(V, b_star, self.B_grid, self.A_grid)
 
@@ -141,16 +170,22 @@ class ShipDP:
         rows = []
         for t in range(self.T):
             Q = self.q_values(t, sol.V[t + 1], B, A, n)
-            b = B_GRID[Q.argmin(-1)]
+            b = self.choose_b(Q, rng)
             E = self.st.E_median_MJ * np.exp(sigma_scale * self.st.sigma_e * rng.standard_normal(n_ships))
             cost = np.zeros(n_ships); act = np.zeros(n_ships, int)
             Bn = np.zeros(n_ships); An = np.zeros(n_ships); nn = np.zeros(n_ships)
             for bv in np.unique(b):
                 m = b == bv
-                c, a_, Bn[m], An[m], nn[m] = self.stage(t, sol.V[t + 1], B[m], A[m], n[m], bv, E[m])
+                c, a_, Bn[m], An[m], nn[m] = self.stage(t, sol.V[t + 1], B[m], A[m], n[m], bv, E[m], rng)
                 act[m] = a_
                 cost[m] = self.fixed_costs(t, bv, E[m])
+            g = (1 - b) * self.st.g0 + b * G_BIO
+            acb = (self.G[t] - g) * E / 1e6 + B - self.ru.repay_ratio * A
+            sold = np.where(act == BANK_SELL, np.maximum(acb - Bn, 0.0), 0.0)
+            bought = np.where(act == BUY, -acb, 0.0)
             rows.append({"year": int(self.years[t]), "mean_b": b.mean(),
+                         "sold_t": sold.mean(), "bought_t": bought.mean(),
+                         "share_in_pool": ((sold > 1e-9) | (act == BUY)).mean(),
                          "share_bank_or_sell": (act == BANK_SELL).mean(), "share_buy": (act == BUY).mean(),
                          "share_pay": (act == PAY).mean(), "share_borrow": (act == BORROW).mean(),
                          "mean_bank_t": Bn.mean(), "mean_fixed_cost_eur": cost.mean()})
