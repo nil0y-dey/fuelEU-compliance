@@ -182,3 +182,15 @@ before each step and draw down after it; exit risk cuts the bank held in 2029 fr
 doubles); biofuel is bang-bang (0 or B30) at a price threshold, so heterogeneous biofuel cost is
 needed for smooth fleet behaviour. The policy depends heavily on the price path, so step 3 (market
 equilibrium) is essential.
+
+## 13. Market equilibrium: first run (30 Nov 2026, `src/model/market.py`)
+
+Solution method: damped price adjustment on the whole 2025–2039 path; 14 types × 5 biofuel-cost
+classes; logit smoothing (0.2 EUR/GJ) of the biofuel and banking choices. Without smoothing, prices
+oscillated because each class switches all-or-nothing (no blend vs B30; bank all vs sell all).
+With smoothing it converges in 20 iterations (max supply–demand gap 2.4%).
+
+At spread s = 0.3 (not yet calibrated): price €98 (2025), ~€62 (2026–29, lower because the ETS share
+rises to 100%), ~€133 (2030–34), ~€228 (2035–39). Share of ships in pools 93% (observed 92%, not
+fitted); borrowing ~1% from 2026 (observed 2%); no penalties. The 2025 price is below the observed
+€208, so s must be smaller (less cheap biofuel); `--calibrate` runs the bisection.
