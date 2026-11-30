@@ -14,7 +14,7 @@ COLS = ["mean_b", "share_bank_or_sell", "share_buy", "share_borrow", "mean_bank_
 
 
 def run(st, price, hazard=0.25, sigma_scale=1.0, c_bio=None):
-    st = st if c_bio is None else replace(st, c_bio=c_bio)
+    st = replace(st, exit_hazard=hazard) if c_bio is None else replace(st, c_bio=c_bio, exit_hazard=hazard)
     dp = ShipDP(st, Market(pool_price=price, exit_hazard=hazard))
     sim = dp.simulate(dp.solve(), n_ships=3000, sigma_scale=sigma_scale)
     return sim.set_index("year")
