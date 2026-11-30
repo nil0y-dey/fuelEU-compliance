@@ -7,7 +7,7 @@ uncertainty. Target journal: *Transportation Research Part D*.
 Author: Niloy Dey, Department of Industrial and Production Engineering, Shahjalal University of
 Science and Technology (ORCID 0009-0002-8781-9408).
 
-**Status (30 Nov 2026):** single-ship model done (go/no-go: GO); market equilibrium next.
+**Status (30 Nov 2026):** market equilibrium runs and converges; calibration next.
 
 ## Layout
 
@@ -27,6 +27,7 @@ python src/data_process.py          # MRV ship-year panel + FuelEU pseudo-balanc
 python src/calibrate_shocks.py      # shock parameters for the model (needs the step above)
 python -m pytest -q tests           # rule checks for the ship model
 python -m src.experiments.go_no_go  # single-ship model, structure check (about 1 min)
+python -m src.model.market          # pool market equilibrium, 14 types (about 12 min)
 python src/build_india_ccts.py      # needs pdftotext (poppler-utils)
 ```
 
