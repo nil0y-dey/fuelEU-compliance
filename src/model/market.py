@@ -91,14 +91,14 @@ def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
                                                      "share_borrow", "mean_bank_t", "cost_bio", "cost_ets",
                                                      "cost_fee", "cost_pool_net", "cost_intermediation",
                                                      "cost_penalty", "energy_GJ", "bio_abate_t",
-                                                     "borrow_t"]})
+                                                     "borrow_t", "cost_bank_credit"]})
     f = g.groupby("year").agg(supply_t=("S", "sum"), demand_t=("D", "sum"), ships=("weight", "sum"),
                               b=("mean_b_w", "sum"), pool=("share_in_pool_w", "sum"),
                               pay=("share_pay_w", "sum"), borrow=("share_borrow_w", "sum"),
                               bank_t=("mean_bank_t_w", "sum"),
                               **{c: (c + "_w", "sum") for c in ["cost_bio", "cost_ets", "cost_fee", "cost_pool_net",
                                                                  "cost_intermediation", "cost_penalty", "energy_GJ",
-                                                                 "bio_abate_t", "borrow_t"]})
+                                                                 "bio_abate_t", "borrow_t", "cost_bank_credit"]})
     for c in ["b", "pool", "pay", "borrow"]:
         f[c] = f[c] / f.ships
     f.rename(columns={"b": "mean_bio_share", "pool": "share_in_pool", "pay": "share_pay",

@@ -51,7 +51,7 @@ class ShipDP:
         """Best flexibility action after E is known. Broadcasts over B, A, n, E.
         Returns (cost incl. discounted continuation, action, B', A', n')."""
         mk, ru, st = self.mk, self.ru, self.st
-        G, p, beta, h = self.G[t], mk.pool_price[t], mk.beta, self.h
+        G, p, beta, h = self.G[t], self.price(t), mk.beta, self.h
         B, A, n, E = np.broadcast_arrays(*(np.asarray(v, float) for v in (B, A, n, E)))
         g = (1 - b) * st.g0 + b * G_BIO
         cb = (G - g) * E / 1e6
@@ -126,16 +126,29 @@ class ShipDP:
             nn[dfc] = np.where(k == 1, np.minimum(ni[dfc] + 1, N_MAX), 0)
         return best, act, Bn, An, nn
 
+    # hooks overridden by the biofuel-shock model (src/model/bio_shock.py)
+    def on_year(self, t):
+        pass
+
+    def next_V(self, sol, t):
+        return sol.V[t + 1]
+
+    def price(self, t):
+        return self.mk.pool_price[t]
+
+    def cbio(self):
+        return self.st.c_bio
+
     def penalty(self, t, g, n):
         """EUR per t of remaining deficit: FuelEU Annex IV with escalation, or price-linked."""
         if self.ru.price_linked_penalty is not None:
-            return self.ru.price_linked_penalty * self.mk.pool_price[t] * np.ones_like(np.asarray(g, float))
+            return self.ru.price_linked_penalty * self.price(t) * np.ones_like(np.asarray(g, float))
         return penalty_per_t(g, np.where(self.ru.escalation, n, 0))
 
     def fixed_costs(self, t, b, E):
         """Biofuel premium and ETS cost (EUR) for share b and energy E."""
         st, mk = self.st, self.mk
-        bio = st.c_bio * b * E / 1e3
+        bio = self.cbio() * b * E / 1e3
         ets = mk.ets_price[t] * mk.ets_share[t] * (1 - b) * st.ttw_co2 * E / 1e6
         return bio + ets
 
@@ -188,23 +201,25 @@ class ShipDP:
         B = np.zeros(n_ships); A = np.zeros(n_ships); n = np.zeros(n_ships)
         rows = []
         for t in range(self.T):
-            Q = self.q_values(t, sol.V[t + 1], B, A, n)
+            self.on_year(t)
+            V_next = self.next_V(sol, t)
+            Q = self.q_values(t, V_next, B, A, n)
             b = self.choose_b(Q, rng)
             E = self.st.E_median_MJ * np.exp(sigma_scale * self.st.sigma_e * rng.standard_normal(n_ships))
             cost = np.zeros(n_ships); act = np.zeros(n_ships, int)
             Bn = np.zeros(n_ships); An = np.zeros(n_ships); nn = np.zeros(n_ships)
             for bv in np.unique(b):
                 m = b == bv
-                c, a_, Bn[m], An[m], nn[m] = self.stage(t, sol.V[t + 1], B[m], A[m], n[m], bv, E[m], rng)
+                c, a_, Bn[m], An[m], nn[m] = self.stage(t, V_next, B[m], A[m], n[m], bv, E[m], rng)
                 act[m] = a_
                 cost[m] = self.fixed_costs(t, bv, E[m])
             g = (1 - b) * self.st.g0 + b * G_BIO
             acb = (self.G[t] - g) * E / 1e6 + B - self.ru.repay_ratio * A
             sold = np.where(act == BANK_SELL, np.maximum(acb - Bn, 0.0), 0.0) if self.ru.pooling else 0.0 * acb
             bought = np.where(act == BUY, -acb, 0.0)
-            p, phi = self.mk.pool_price[t], self.mk.phi
+            p, phi = self.price(t), self.mk.phi
             pen = self.penalty(t, g, n)
-            bio = self.st.c_bio * b * E / 1e3
+            bio = self.cbio() * b * E / 1e3
             ets = self.mk.ets_price[t] * self.mk.ets_share[t] * (1 - b) * self.st.ttw_co2 * E / 1e6
             in_pool = (sold > 1e-9) | (act == BUY)
             paid_pen = np.where(act == PAY, pen * np.maximum(-acb, 0), 0.0)
@@ -222,6 +237,12 @@ class ShipDP:
                          "share_pay": (act == PAY).mean(), "share_borrow": (act == BORROW).mean(),
                          "mean_bank_t": Bn.mean(), "mean_fixed_cost_eur": cost.mean()})
             stay = rng.random(n_ships) >= self.h
+            # value of surplus that leaves the model: transferable bank of exiting ships (sold),
+            # and every ship's bank at the end of the horizon (valued at the pool price, as in V_T)
+            credit = np.where(~stay & (not self.ru.exit_loses_bank), p * Bn, 0.0)
+            if t == self.T - 1:
+                credit = p * Bn
+            rows[-1]["cost_bank_credit"] = -credit.mean()
             B, A, n = np.where(stay, Bn, 0.0), np.where(stay, An, 0.0), np.where(stay, nn, 0.0)
         import pandas as pd
         return pd.DataFrame(rows)
