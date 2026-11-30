@@ -26,11 +26,15 @@ class Solution:
 
 class ShipDP:
     def __init__(self, st: ShipType, market: Market | None = None, rules: Rules | None = None,
-                 years=YEARS, nB=30, nA=20, nq=9, logit_scale=0.0):
-        """logit_scale (EUR per GJ of the ship's median energy): if > 0, the biofuel choice is a
-        logit over the b grid (unobserved cost differences), which smooths fleet supply."""
+                 years=YEARS, nB=30, nA=20, nq=9, logit_b=0.0, logit_bank=0.0):
+        """Optional smoothing (EUR per GJ of the ship's median energy), for the market solver:
+        logit_b: logit over the biofuel grid; logit_bank: binary logit between selling all surplus
+        and banking the best amount. Binary (not over every bank amount) so that many small bank
+        options cannot add up to spurious banking; tests/test_ship_dp.py checks this."""
         self.st, self.mk, self.ru = st, market or Market(), rules or Rules()
-        self.lam = logit_scale * st.E_median_MJ / 1e3
+        self.lam = logit_b * st.E_median_MJ / 1e3
+        self.lam_bank = logit_bank * st.E_median_MJ / 1e3
+        self.h = st.exit_hazard if st.exit_hazard is not None else self.mk.exit_hazard
         self.years = np.asarray(years)
         self.T = len(self.years)
         self.G = limits(self.years)
@@ -47,7 +51,7 @@ class ShipDP:
         """Best flexibility action after E is known. Broadcasts over B, A, n, E.
         Returns (cost incl. discounted continuation, action, B', A', n')."""
         mk, ru, st = self.mk, self.ru, self.st
-        G, p, beta, h = self.G[t], mk.pool_price[t], mk.beta, mk.exit_hazard
+        G, p, beta, h = self.G[t], mk.pool_price[t], mk.beta, self.h
         B, A, n, E = np.broadcast_arrays(*(np.asarray(v, float) for v in (B, A, n, E)))
         g = (1 - b) * st.g0 + b * G_BIO
         cb = (G - g) * E / 1e6
@@ -73,19 +77,23 @@ class ShipDP:
             sold = a_s[..., None] - cands
             c = -p * sold + mk.pool_fee * (sold > 1e-9) + W(cands, 0.0, 0)
             c = np.where(np.isnan(cands), np.inf, c)
-            if self.lam > 0:                       # logit over bank amounts (smooth banking)
-                m = c.min(-1, keepdims=True)
-                pr = np.exp(-(c - m) / self.lam)
-                best[sur] = (m - self.lam * np.log(pr.sum(-1, keepdims=True)))[..., 0]
+            # option 1: sell everything (bank 0, candidate index 0); option 2: best positive bank
+            c_sell = c[..., 0]
+            kb = 1 + np.argmin(c[..., 1:], axis=-1)
+            c_bank = np.take_along_axis(c, kb[..., None], -1)[..., 0]
+            if self.lam_bank > 0:
+                m = np.minimum(c_sell, c_bank)
+                e_s = np.exp(-(c_sell - m) / self.lam_bank)
+                e_b = np.exp(-(c_bank - m) / self.lam_bank)      # 0 if banking infeasible (inf)
+                best[sur] = m - self.lam_bank * np.log(e_s + e_b)
                 if rng is not None:
-                    pr /= pr.sum(-1, keepdims=True)
-                    u = rng.random(pr.shape[:-1])[..., None]
-                    k = (pr.cumsum(-1) < u).sum(-1).clip(0, pr.shape[-1] - 1)
+                    bank = rng.random(c_sell.shape) < e_b / (e_s + e_b)
                 else:
-                    k = np.argmin(c, axis=-1)
+                    bank = c_bank < c_sell
             else:
-                k = np.argmin(c, axis=-1)
-                best[sur] = np.take_along_axis(c, k[..., None], -1)[..., 0]
+                bank = c_bank < c_sell
+                best[sur] = np.minimum(c_sell, c_bank)
+            k = np.where(bank, kb, 0)
             Bn[sur] = np.take_along_axis(np.nan_to_num(cands), k[..., None], -1)[..., 0]
 
         # deficit: buy, pay, or borrow
@@ -189,7 +197,7 @@ class ShipDP:
                          "share_bank_or_sell": (act == BANK_SELL).mean(), "share_buy": (act == BUY).mean(),
                          "share_pay": (act == PAY).mean(), "share_borrow": (act == BORROW).mean(),
                          "mean_bank_t": Bn.mean(), "mean_fixed_cost_eur": cost.mean()})
-            stay = rng.random(n_ships) >= self.mk.exit_hazard
+            stay = rng.random(n_ships) >= self.h
             B, A, n = np.where(stay, Bn, 0.0), np.where(stay, An, 0.0), np.where(stay, nn, 0.0)
         import pandas as pd
         return pd.DataFrame(rows)

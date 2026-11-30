@@ -72,6 +72,7 @@ class ShipType:
     sigma_e: float           # sd of log energy shock
     c_bio: float = C_BIO     # EUR/GJ biofuel premium for this type
     ttw_co2: float = TTW_CO2_FOSSIL   # g fossil CO2/MJ tank-to-wake (ETS base); LNG ~56
+    exit_hazard: float | None = None  # P(leave EU scope next year); None = Market default
 
 
 GROUPS = {
@@ -90,6 +91,14 @@ def ship_types(year=2025) -> list[ShipType]:
     lng = p.lng_mass_share > 0.5
     p["group"] = np.where(lng, np.where(p.ghgie_g_per_MJ < LNG_SPLIT, "lng_low", "lng_high"),
                           p.ship_type.map(GROUPS).fillna("bulk_other"))
+    # exit hazard by group: share of ships in year t (2018-2024) not in the data in t+1
+    allp = pd.read_csv(PROC / "mrv_panel.csv.gz", low_memory=False)
+    allp = allp[allp.fueleu_candidate & (allp.energy_scope_MJ > 0)].sort_values(["imo", "year"])
+    lng_a = allp.lng_mass_share > 0.5
+    allp["group"] = np.where(lng_a, np.where(allp.ghgie_g_per_MJ < LNG_SPLIT, "lng_low", "lng_high"),
+                             allp.ship_type.map(GROUPS).fillna("bulk_other"))
+    allp["stay"] = allp.groupby("imo").year.shift(-1).eq(allp.year + 1)
+    hazard = (1 - allp[allp.year < allp.year.max()].groupby("group").stay.mean()).to_dict()
     sh = pd.read_csv(PROC / "shock_params.csv")
     sh = sh[(sh["sample"] == "all_years") & sh.parameter.str.startswith("sd_e_idio[")]
     sd_type = dict(zip(sh.parameter.str[10:-1], sh.value))
@@ -102,7 +111,8 @@ def ship_types(year=2025) -> list[ShipType]:
                                 E_median_MJ=float(s.energy_scope_MJ.median()),
                                 g0=float(s.ghgie_g_per_MJ.median()),
                                 sigma_e=float(s.sigma.mean()),
-                                ttw_co2=TTW_CO2_LNG if grp.startswith("lng") else TTW_CO2_FOSSIL))
+                                ttw_co2=TTW_CO2_LNG if grp.startswith("lng") else TTW_CO2_FOSSIL,
+                                exit_hazard=float(hazard[grp])))
     return out
 
 
@@ -110,4 +120,5 @@ if __name__ == "__main__":
     print("Limits:", dict(zip(YEARS, limits())))
     print(f"Penalty at 91.16 g/MJ: {penalty_per_t(91.16, 0):.1f} EUR/t")
     for t in ship_types():
-        print(f"{t.name:22s} n={t.n_ships:5d}  E={t.E_median_MJ/1e6:8.1f} TJ  g0={t.g0:6.2f}  sigma={t.sigma_e:.3f}")
+        print(f"{t.name:22s} n={t.n_ships:5d}  E={t.E_median_MJ/1e6:8.1f} TJ  g0={t.g0:6.2f}  "
+              f"sigma={t.sigma_e:.3f}  exit={t.exit_hazard:.3f}")

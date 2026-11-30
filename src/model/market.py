@@ -7,7 +7,9 @@ solve every ship class at the current path, simulate, raise prices where demand 
 
 Ships within a type differ in biofuel cost (bunkering access): c_bio = mean x exp(omega),
 omega ~ N(-s^2/2, s^2), approximated by N_CLASSES equal-weight classes; within a class the biofuel
-choice is a logit (scale LOGIT EUR/GJ), so fleet supply responds smoothly to the price. The spread s is calibrated so
+choice and the sell-or-bank choice are logits (scales LOGIT_B, LOGIT_BANK in EUR/GJ), so fleet supply
+responds smoothly to prices. Exit hazards differ by ship group (from the data), which also spreads
+the banking thresholds. The spread s is calibrated so
 the 2025 price matches the observed ~EUR 208/tCO2eq (calibrate_spread below).
 
 Run from the repository root:
@@ -29,7 +31,8 @@ GRID = dict(nB=18, nA=10, nq=7)       # coarser grids than the single-ship check
 N_SIM = 400                           # simulated ships per class
 N_CLASSES = 5                         # biofuel-cost classes per type
 QUANTILES = (np.arange(N_CLASSES) + 0.5) / N_CLASSES
-LOGIT = 0.2                           # EUR/GJ logit scale for biofuel and banking choices (smoothing)
+LOGIT_B = 0.02                        # EUR/GJ logit scale, biofuel choice (smoothing; bias-tested)
+LOGIT_BANK = 0.05                     # EUR/GJ logit scale, sell-all vs bank (smoothing; bias-tested)
 
 
 @dataclass
@@ -41,16 +44,19 @@ class Equilibrium:
     iterations: int
 
 
-def cost_classes(st: ShipType, spread: float) -> list[tuple[ShipType, float]]:
-    """Split a type into N_CLASSES biofuel-cost classes with equal weights."""
-    omega = norm.ppf(QUANTILES, loc=-spread ** 2 / 2, scale=spread) if spread > 0 else np.zeros(N_CLASSES)
+def cost_classes(st: ShipType, spread: float, offset: float = 0.5) -> list[tuple[ShipType, float]]:
+    """Split a type into N_CLASSES equal-weight biofuel-cost classes at quantiles
+    (j + offset) / N_CLASSES. Each type gets its own offset so that the switching prices of all
+    types are spread out instead of stacked (which would make fleet supply jump in big steps)."""
+    q = (np.arange(N_CLASSES) + offset) / N_CLASSES
+    omega = norm.ppf(q, loc=-spread ** 2 / 2, scale=spread) if spread > 0 else np.zeros(N_CLASSES)
     return [(replace(st, name=f"{st.name}_c{j}", c_bio=st.c_bio * np.exp(w)), st.n_ships / N_CLASSES)
             for j, w in enumerate(omega)]
 
 
 def _solve_class(args):
     st, weight, market, rules, seed = args
-    dp = ShipDP(st, market, rules, logit_scale=LOGIT, **GRID)
+    dp = ShipDP(st, market, rules, logit_b=LOGIT_B, logit_bank=LOGIT_BANK, **GRID)
     sim = dp.simulate(dp.solve(), n_ships=N_SIM, seed=seed)
     sim["type"] = st.name.rsplit("_c", 1)[0]
     sim["weight"] = weight
@@ -85,26 +91,35 @@ def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
 
 
 def solve_equilibrium(types=None, spread=0.3, market=None, rules=None, p0=None,
-                      max_iter=30, tol=0.03, step=0.5, damp=0.5, verbose=True, workers=None):
+                      max_iter=30, tol=0.03, step=0.5, damp=None, verbose=True, workers=None):
     """Find the price path where pool supply = demand in every year (relative gap < tol)."""
     types = types or ship_types()
     market = market or Market()
     rules = rules or Rules()
-    classes = [c for st in types for c in cost_classes(st, spread)]
+    offsets = (np.arange(len(types)) + 0.5) / len(types)
+    classes = [c for st, o in zip(types, offsets) for c in cost_classes(st, spread, o)]
     p = np.array(p0 if p0 is not None else market.pool_price, float)
     p_max = float(penalty_per_t(91.5, 0)) - market.phi          # buyers never pay more than the penalty
+    steps = np.full(len(p), step)
+    last_gap = np.zeros(len(p))
     for it in range(1, max_iter + 1):
         sim = run_all(classes, replace(market, pool_price=p), rules, workers)
         f = aggregate(sim)
         gap = ((f.demand_t - f.supply_t) / (f.demand_t + f.supply_t + 1e-9)).to_numpy()
         if verbose:
             print(f"iter {it:2d}  max|gap| {np.abs(gap).max():.3f}  "
-                  f"p2025 {p[0]:6.1f}  p2030 {p[5]:6.1f}  p2035 {p[10]:6.1f}")
+                  f"p2025 {p[0]:6.1f}  p2030 {p[5]:6.1f}  p2035 {p[10]:6.1f}", flush=True)
         if np.abs(gap).max() < tol:
-            return Equilibrium(p, f.assign(price=p), sim, True, it)
-        p_new = np.clip(p * np.exp(step * gap), 1.0, p_max)
-        p = damp * p_new + (1 - damp) * p
-    return Equilibrium(p, f.assign(price=p), sim, False, max_iter)
+            return Equilibrium(p, f.assign(price=p, gap=gap), sim, True, it)
+        # adaptive step per year: halve it when the gap changes sign (price overshot)
+        flip = np.sign(gap) * np.sign(last_gap) < 0
+        steps = np.where(flip, steps / 2, np.minimum(steps * 1.2, step))
+        last_gap = gap
+        p = np.clip(p * np.exp(steps * gap), 1.0, p_max)
+        if steps.max() < 0.005:            # prices pinned down; remaining gap is supply lumpiness
+            break
+    return Equilibrium(p, f.assign(price=p, gap=gap), sim, np.abs(gap).max() < tol, it)
+    
 
 
 def calibrate_spread(target_2025=208.0, lo=0.05, hi=0.8, n=5, **kw):
@@ -137,7 +152,7 @@ def main():
     f = eq.fleet
     f.assign(spread=spread).to_csv(PROC / "equilibrium_fleet.csv")
     print(f"\nEquilibrium (spread {spread:.3f}, FuelEU rules, converged={eq.converged}):")
-    print(f[["price", "supply_t", "demand_t", "mean_bio_share", "share_in_pool", "share_pay",
+    print(f[["price", "gap", "supply_t", "demand_t", "mean_bio_share", "share_in_pool", "share_pay",
              "share_borrow", "fleet_bank_t"]].round(3).to_string())
     print("\n2025 vs observed: pool share {:.0%} (92%), borrowing {:.1%} (2%), price EUR {:.0f} (208)".format(
         f.share_in_pool.iloc[0], f.share_borrow.iloc[0], f.price.iloc[0]))
