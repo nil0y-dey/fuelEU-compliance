@@ -183,14 +183,36 @@ doubles); biofuel is bang-bang (0 or B30) at a price threshold, so heterogeneous
 needed for smooth fleet behaviour. The policy depends heavily on the price path, so step 3 (market
 equilibrium) is essential.
 
-## 13. Market equilibrium: first run (30 Nov 2026, `src/model/market.py`)
+## 13. Market equilibrium (30 Nov 2026, `src/model/market.py`)
 
-Solution method: damped price adjustment on the whole 2025–2039 path; 14 types × 5 biofuel-cost
-classes; logit smoothing (0.2 EUR/GJ) of the biofuel and banking choices. Without smoothing, prices
-oscillated because each class switches all-or-nothing (no blend vs B30; bank all vs sell all).
-With smoothing it converges in 20 iterations (max supply–demand gap 2.4%).
+**Solution method.** Price adjustment on the whole 2025–2039 path with a per-year adaptive step
+(halved when the supply–demand gap changes sign). 14 types × 5 biofuel-cost classes; each type gets
+its own quantile offset, so the 70 switching prices are spread out rather than stacked on 5 values.
+Light smoothing: logit 0.02 EUR/GJ over the biofuel grid; binary logit 0.05 EUR/GJ between
+"sell all surplus" and "bank the best amount". Exit hazard by ship group from the data (ro-pax/ro-ro
+0.09, container 0.15, LNG 0.15, passenger 0.19, tanker 0.22, bulk/other 0.29).
 
-At spread s = 0.3 (not yet calibrated): price €98 (2025), ~€62 (2026–29, lower because the ETS share
-rises to 100%), ~€133 (2030–34), ~€228 (2035–39). Share of ships in pools 93% (observed 92%, not
-fitted); borrowing ~1% from 2026 (observed 2%); no penalties. The 2025 price is below the observed
-€208, so s must be smaller (less cheap biofuel); `--calibrate` runs the bisection.
+**Lesson recorded for the paper's appendix.** A first version smoothed with a logit over all 19
+bank amounts (scale 0.2): it converged but produced spurious banking (~30% of surplus banked at a
+flat price, where the exact answer is 0). Fixed by the binary bank choice and smaller scales;
+`tests/test_ship_dp.py::test_no_banking_at_flat_prices` guards against it.
+
+**First converged run (spread s = 0.3, not yet calibrated; 15 iterations, max gap 2.6%).**
+
+| | 2025 | 2026–28 | 2029 | 2030–33 | 2034 | 2035–39 |
+|---|---|---|---|---|---|---|
+| Pool price (EUR/t) | 124 | ~98 | 120 | 153–160 | 175 | 223–236 |
+| Fleet bank (Mt) | 0.01 | ~0.02–0.1 | 0.90 | ~0.02–0.2 | 2.27 | ~0.03 |
+
+- Banking happens only in the years before the 2030 and 2035 limit steps. The price ratio across
+  each step is 1.27, which equals 1/(β(1−h)) for h ≈ 0.15: the arbitrage condition for banking with
+  exit risk holds exactly in equilibrium.
+- The 2026 price falls because the ETS surrender share rises from 70% to 100%, which makes biofuel
+  relatively cheaper.
+- Share of ships in pools 97% (observed 92%); borrowing ~0% in 2025, ~0.8% from 2026 (observed 2%);
+  no penalties.
+
+**Calibration still to do.** (1) Spread s to the 2025 price of EUR 208 (now 124 at s = 0.3 → lower s).
+(2) Within-type intensity spread (MGO vs HFO/VLSFO ships): all oil ships of a type now share the
+median 91.5 g/MJ, above the 2% borrowing cap, so no one can borrow; in the data 17% of deficit ships
+are under the cap. (3) Pool fee F to the ~3.5% penalty share, which also lowers the pool share.
