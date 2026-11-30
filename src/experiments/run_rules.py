@@ -46,7 +46,9 @@ def experiments():
 
 def summarise(name, f, beta):
     disc = beta ** np.arange(len(f))
-    resource = f[["cost_bio", "cost_fee", "cost_intermediation"]].sum(axis=1)  # real costs, excl. transfers
+    # real costs, excl. transfers; banked surplus leaving the model (end of horizon, transferable
+    # bank of exiting ships) is credited at the pool price, its value for future compliance
+    resource = f[["cost_bio", "cost_fee", "cost_intermediation", "cost_bank_credit"]].sum(axis=1)
     return {
         "experiment": name,
         "price_2025": f.price.iloc[0], "price_2030": f.price.iloc[5], "price_2035": f.price.iloc[10],
