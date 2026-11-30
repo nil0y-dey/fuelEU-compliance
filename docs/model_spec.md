@@ -216,3 +216,37 @@ flat price, where the exact answer is 0). Fixed by the binary bank choice and sm
 (2) Within-type intensity spread (MGO vs HFO/VLSFO ships): all oil ships of a type now share the
 median 91.5 g/MJ, above the 2% borrowing cap, so no one can borrow; in the data 17% of deficit ships
 are under the cap. (3) Pool fee F to the ~3.5% penalty share, which also lowers the pool share.
+
+## 14. Calibration (30 Nov 2026)
+
+| Parameter | Value | Target | Model | Observed |
+|---|---|---|---|---|
+| Biofuel-cost spread s | 0.10 | 2025 pool price | €208.7 | €208 |
+| Pool fee F | €2,300 per ship-year | 2025 share of ships in pools | 93% | 92% |
+| (check) | — | 2025 share borrowing | 1.1% | 2% |
+| (check) | — | LNG share of 2025 pool supply | 34% | about one third |
+| (check, out of sample) | — | 2026 price | €178 | low of €170 (May 2026) |
+| (not reproducible) | — | 2025 share paying penalty | ~0% | ~3.5% |
+| (check) | — | fleet scope energy | 1,271 PJ | 1,313 PJ |
+
+Also changed: within-type intensity spread (each cost class gets an intensity from the type's own
+distribution, paired in reverse order), so ~20% of oil ships are under the 2% borrowing cap
+(17% of deficit ships in the data); 2025 ETS price set to the observed €74.35.
+
+**Penalty payers.** Raising F does not create penalty payers: ships switch to blending just
+enough biofuel to comply alone, because biofuel (~€260/t) is far cheaper than the penalty
+(~€640/t). The ~3.5% who paid in 2025 must face frictions outside the model (no access to biofuel
+or a pool, small operators, inattention). Reported as a limitation; option: an exogenous share of
+non-participants.
+
+**Calibrated price path.** €209 (2025), ~€178 (2026–29), ~€203 (2030–34), ~€233 (2035–39).
+Prices are pinned by the marginal biofuel cost net of ETS savings; they step up only ~14% at each
+limit change.
+
+**Main finding so far — banking is nearly worthless under FuelEU as calibrated.** The price rise
+across each limit step (×1.14) is below the 1/(β(1−h)) ≈ 1.27 needed to make banking pay with
+discounting and exit risk, so the fleet bank stays below 0.1 Mt. Borrowing is limited by the 2%
+all-or-nothing cap (~1%). In practice FuelEU's flexibility works almost entirely through pooling.
+To test next: (i) R0 (bank transferable, no exit loss) to measure what ship-bound banking costs;
+(ii) biofuel-price uncertainty as a common shock, the one force that could make banking valuable
+again; (iii) the price-linked penalty counterfactual.
