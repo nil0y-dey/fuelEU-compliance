@@ -13,8 +13,8 @@ the banking thresholds. The spread s is calibrated so
 the 2025 price matches the observed ~EUR 208/tCO2eq (calibrate_spread below).
 
 Run from the repository root:
-    python -m src.model.market               # one equilibrium at spread 0.3 (about 12 min on 2 cores)
-    python -m src.model.market --calibrate   # bisection on the spread to hit EUR 208 in 2025 (about 1 h)
+    python -m src.model.market               # calibrated equilibrium (about 10 min on 2 cores)
+    python -m src.model.market --calibrate   # redo the calibration of spread and pool fee (about 1 h)
 Results are written to data/processed/equilibrium_fleet.csv.
 """
 from concurrent.futures import ProcessPoolExecutor
@@ -32,6 +32,7 @@ N_SIM = 400                           # simulated ships per class
 N_CLASSES = 5                         # biofuel-cost classes per type
 QUANTILES = (np.arange(N_CLASSES) + 0.5) / N_CLASSES
 LOGIT_B = 0.02                        # EUR/GJ logit scale, biofuel choice (smoothing; bias-tested)
+SPREAD = 0.10                         # calibrated biofuel-cost spread (2025 price EUR 208)
 LOGIT_BANK = 0.05                     # EUR/GJ logit scale, sell-all vs bank (smoothing; bias-tested)
 
 
@@ -47,11 +48,20 @@ class Equilibrium:
 def cost_classes(st: ShipType, spread: float, offset: float = 0.5) -> list[tuple[ShipType, float]]:
     """Split a type into N_CLASSES equal-weight biofuel-cost classes at quantiles
     (j + offset) / N_CLASSES. Each type gets its own offset so that the switching prices of all
-    types are spread out instead of stacked (which would make fleet supply jump in big steps)."""
+    types are spread out instead of stacked (which would make fleet supply jump in big steps).
+    Each class also gets an intensity g0 from the type's own distribution (classes paired in reverse
+    order, a simple Latin-hypercube design), so cleaner ships (e.g. on MGO) can be under the 2%
+    borrowing cap as in the data."""
     q = (np.arange(N_CLASSES) + offset) / N_CLASSES
     omega = norm.ppf(q, loc=-spread ** 2 / 2, scale=spread) if spread > 0 else np.zeros(N_CLASSES)
-    return [(replace(st, name=f"{st.name}_c{j}", c_bio=st.c_bio * np.exp(w)), st.n_ships / N_CLASSES)
-            for j, w in enumerate(omega)]
+    out = []
+    for j, w in enumerate(omega):
+        g0 = st.g0
+        if st.g0_quantiles:
+            g0 = float(np.interp(q[N_CLASSES - 1 - j], np.linspace(0, 1, 101), st.g0_quantiles))
+        out.append((replace(st, name=f"{st.name}_c{j}", c_bio=st.c_bio * np.exp(w), g0=g0),
+                    st.n_ships / N_CLASSES))
+    return out
 
 
 def _solve_class(args):
@@ -90,7 +100,7 @@ def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
     return f
 
 
-def solve_equilibrium(types=None, spread=0.3, market=None, rules=None, p0=None,
+def solve_equilibrium(types=None, spread=SPREAD, market=None, rules=None, p0=None,
                       max_iter=30, tol=0.03, step=0.5, damp=None, verbose=True, workers=None):
     """Find the price path where pool supply = demand in every year (relative gap < tol)."""
     types = types or ship_types()
@@ -122,40 +132,76 @@ def solve_equilibrium(types=None, spread=0.3, market=None, rules=None, p0=None,
     
 
 
-def calibrate_spread(target_2025=208.0, lo=0.05, hi=0.8, n=5, **kw):
-    """Bisection on the biofuel-cost spread s so the 2025 equilibrium price hits the target.
-    A wider spread gives more cheap-biofuel ships and a lower price."""
-    results = {}
-    p0 = None
-    for _ in range(n):
-        mid = 0.5 * (lo + hi)
-        eq = solve_equilibrium(spread=mid, p0=p0, verbose=False, max_iter=20, **kw)
-        results[mid] = eq
-        p0 = eq.prices
-        print(f"spread {mid:.3f}: p2025 = {eq.prices[0]:.1f} (converged={eq.converged})")
-        if eq.prices[0] > target_2025:
-            lo = mid
-        else:
-            hi = mid
-    best = min(results, key=lambda s: abs(results[s].prices[0] - target_2025))
-    return best, results[best]
+TARGETS_2025 = {"price": 208.0, "share_pay": 0.035, "share_borrow": 0.02, "share_in_pool": 0.92}
+
+
+def calibrate(spread_bounds=(0.02, 0.4), fee_bounds=(0.0, 6000.0), rounds=1, steps=4, **kw):
+    """Calibrate the biofuel-cost spread s (to the 2025 price) and the pool fee F (to the 2025
+    share of ships in pools) by alternating bisections, warm-started from the last price path.
+    A smaller s means fewer cheap-biofuel ships and a higher price; a larger F makes more ships
+    comply on their own (blend just enough) instead of pooling.
+    Note: F cannot produce penalty payers - biofuel (~EUR 260/t) is always cheaper than the
+    penalty (~EUR 640/t) - so the observed ~3.5% paying penalties is not a target (see spec 14)."""
+    market = kw.pop("market", None) or Market()
+    s_lo, s_hi = spread_bounds
+    f_lo, f_hi = fee_bounds
+    spread, fee, p0, eq = 0.5 * (s_lo + s_hi), market.pool_fee, None, None
+    log = []
+    for r in range(rounds):
+        lo, hi = s_lo, s_hi
+        for _ in range(steps):
+            spread = 0.5 * (lo + hi)
+            eq = solve_equilibrium(spread=spread, market=replace(market, pool_fee=fee), p0=p0,
+                                   verbose=False, max_iter=15, **kw)
+            p0 = eq.prices
+            f25 = eq.fleet.iloc[0]
+            log.append(dict(round=r, spread=spread, fee=fee, price=f25.price, pay=f25.share_pay,
+                            borrow=f25.share_borrow, pool=f25.share_in_pool, iters=eq.iterations))
+            print(log[-1], flush=True)
+            lo, hi = (spread, hi) if f25.price > TARGETS_2025["price"] else (lo, spread)
+        lo, hi = f_lo, f_hi
+        for _ in range(steps):
+            fee = 0.5 * (lo + hi)
+            eq = solve_equilibrium(spread=spread, market=replace(market, pool_fee=fee), p0=p0,
+                                   verbose=False, max_iter=15, **kw)
+            p0 = eq.prices
+            f25 = eq.fleet.iloc[0]
+            log.append(dict(round=r, spread=spread, fee=fee, price=f25.price, pay=f25.share_pay,
+                            borrow=f25.share_borrow, pool=f25.share_in_pool, iters=eq.iterations))
+            print(log[-1], flush=True)
+            lo, hi = (lo, fee) if f25.share_in_pool < TARGETS_2025["share_in_pool"] else (fee, hi)
+    return spread, fee, eq, pd.DataFrame(log)
+
+
+def fit_table(eq: Equilibrium) -> pd.DataFrame:
+    f = eq.fleet.iloc[0]
+    return pd.DataFrame({"model_2025": [f.price, f.share_in_pool, f.share_borrow, f.share_pay],
+                         "observed_2025": [TARGETS_2025[k] for k in ["price", "share_in_pool",
+                                                                     "share_borrow", "share_pay"]],
+                         "role": ["fitted (spread)", "fitted (pool fee)", "check", "not reproducible"]},
+                        index=["price_EUR_t", "share_in_pool", "share_borrow", "share_pay"])
 
 
 def main():
     import sys
     from .params import PROC
     if "--calibrate" in sys.argv:
-        spread, eq = calibrate_spread()
-        print(f"\nCalibrated spread: {spread:.3f}")
+        spread, fee, eq, log = calibrate()
+        log.to_csv(PROC / "calibration_log.csv", index=False)
+        print(f"\nCalibrated spread s = {spread:.3f}, pool fee F = EUR {fee:,.0f}")
+        print(fit_table(eq).round(3).to_string())
     else:
-        spread, eq = 0.3, solve_equilibrium()
+        spread, eq = SPREAD, solve_equilibrium()
+        print(fit_table(eq).round(3).to_string())
     f = eq.fleet
     f.assign(spread=spread).to_csv(PROC / "equilibrium_fleet.csv")
     print(f"\nEquilibrium (spread {spread:.3f}, FuelEU rules, converged={eq.converged}):")
     print(f[["price", "gap", "supply_t", "demand_t", "mean_bio_share", "share_in_pool", "share_pay",
              "share_borrow", "fleet_bank_t"]].round(3).to_string())
-    print("\n2025 vs observed: pool share {:.0%} (92%), borrowing {:.1%} (2%), price EUR {:.0f} (208)".format(
-        f.share_in_pool.iloc[0], f.share_borrow.iloc[0], f.price.iloc[0]))
+    sim = eq.by_type[eq.by_type.year == 2025]
+    lng = sim[sim.type.str.startswith("lng")]
+    print("\nLNG share of 2025 pool supply: {:.0%} (observed: about one third)".format(
+        (lng.sold_t * lng.weight).sum() / (sim.sold_t * sim.weight).sum()))
 
 
 if __name__ == "__main__":

@@ -32,9 +32,9 @@ def penalty_per_t(g, n_prev):
 class Market:
     """Prices faced by ships (exogenous until the market module closes the model)."""
     pool_price: np.ndarray = field(default_factory=lambda: np.full(len(YEARS), 208.0))  # EUR/tCO2eq
-    phi: float = 20.0                  # buyer's intermediation spread, EUR/t (calibrated later)
-    pool_fee: float = 3000.0           # fixed cost per ship and year of joining a pool, EUR (calibrated later)
-    ets_price: np.ndarray = field(default_factory=lambda: np.full(len(YEARS), 80.0))   # EUR/tCO2
+    phi: float = 20.0                  # buyer's intermediation spread, EUR/t (assumed; sensitivity)
+    pool_fee: float = 2300.0           # fixed cost per ship and year of joining a pool, EUR (calibrated: 92% pool share)
+    ets_price: np.ndarray = field(default_factory=lambda: np.where(YEARS == 2025, 74.35, 80.0))  # EUR/tCO2
     ets_share: np.ndarray = field(default_factory=lambda: np.where(YEARS == 2025, 0.70, 1.0))
     beta: float = 1 / 1.08             # 8% discount rate
     exit_hazard: float = 0.25          # P(ship leaves EU scope next year)
@@ -73,6 +73,7 @@ class ShipType:
     c_bio: float = C_BIO     # EUR/GJ biofuel premium for this type
     ttw_co2: float = TTW_CO2_FOSSIL   # g fossil CO2/MJ tank-to-wake (ETS base); LNG ~56
     exit_hazard: float | None = None  # P(leave EU scope next year); None = Market default
+    g0_quantiles: tuple = ()          # within-type intensity distribution (101 quantiles, 0..100%)
 
 
 GROUPS = {
@@ -112,7 +113,8 @@ def ship_types(year=2025) -> list[ShipType]:
                                 g0=float(s.ghgie_g_per_MJ.median()),
                                 sigma_e=float(s.sigma.mean()),
                                 ttw_co2=TTW_CO2_LNG if grp.startswith("lng") else TTW_CO2_FOSSIL,
-                                exit_hazard=float(hazard[grp])))
+                                exit_hazard=float(hazard[grp]),
+                                g0_quantiles=tuple(np.quantile(s.ghgie_g_per_MJ, np.linspace(0, 1, 101)))))
     return out
 
 
