@@ -88,11 +88,17 @@ def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
     w = sim.weight
     g = sim.assign(S=sim.sold_t * w, D=sim.bought_t * w,
                    **{c + "_w": sim[c] * w for c in ["mean_b", "share_in_pool", "share_pay",
-                                                     "share_borrow", "mean_bank_t"]})
+                                                     "share_borrow", "mean_bank_t", "cost_bio", "cost_ets",
+                                                     "cost_fee", "cost_pool_net", "cost_intermediation",
+                                                     "cost_penalty", "energy_GJ", "bio_abate_t",
+                                                     "borrow_t"]})
     f = g.groupby("year").agg(supply_t=("S", "sum"), demand_t=("D", "sum"), ships=("weight", "sum"),
                               b=("mean_b_w", "sum"), pool=("share_in_pool_w", "sum"),
                               pay=("share_pay_w", "sum"), borrow=("share_borrow_w", "sum"),
-                              bank_t=("mean_bank_t_w", "sum"))
+                              bank_t=("mean_bank_t_w", "sum"),
+                              **{c: (c + "_w", "sum") for c in ["cost_bio", "cost_ets", "cost_fee", "cost_pool_net",
+                                                                 "cost_intermediation", "cost_penalty", "energy_GJ",
+                                                                 "bio_abate_t", "borrow_t"]})
     for c in ["b", "pool", "pay", "borrow"]:
         f[c] = f[c] / f.ships
     f.rename(columns={"b": "mean_bio_share", "pool": "share_in_pool", "pay": "share_pay",
@@ -110,6 +116,8 @@ def solve_equilibrium(types=None, spread=SPREAD, market=None, rules=None, p0=Non
     classes = [c for st, o in zip(types, offsets) for c in cost_classes(st, spread, o)]
     p = np.array(p0 if p0 is not None else market.pool_price, float)
     p_max = float(penalty_per_t(91.5, 0)) - market.phi          # buyers never pay more than the penalty
+    if rules.price_linked_penalty is not None:
+        p_max = 1000.0                                           # penalty moves with the price
     steps = np.full(len(p), step)
     last_gap = np.zeros(len(p))
     for it in range(1, max_iter + 1):

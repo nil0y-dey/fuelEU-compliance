@@ -57,7 +57,7 @@ class ShipDP:
         cb = (G - g) * E / 1e6
         acb = cb + B - ru.repay_ratio * A
         ni = np.minimum(n, N_MAX).astype(int)
-        pen = penalty_per_t(g, np.where(ru.escalation, n, 0))
+        pen = np.broadcast_to(self.penalty(t, g, n), acb.shape)
 
         def W(Bn, An, nn):
             """beta x expected continuation; exit loses the bank if the surplus is ship-bound."""
@@ -75,7 +75,10 @@ class ShipDP:
                                     a_s[..., None]], axis=-1)
             cands = np.where(cands <= a_s[..., None], cands, np.nan)
             sold = a_s[..., None] - cands
-            c = -p * sold + mk.pool_fee * (sold > 1e-9) + W(cands, 0.0, 0)
+            if not ru.pooling:                       # surplus cannot be sold: bank it or let it lapse
+                c = W(cands, 0.0, 0) + 0.0 * sold
+            else:
+                c = -p * sold + mk.pool_fee * (sold > 1e-9) + W(cands, 0.0, 0)
             c = np.where(np.isnan(cands), np.inf, c)
             # option 1: sell everything (bank 0, candidate index 0); option 2: best positive bank
             c_sell = c[..., 0]
@@ -101,6 +104,8 @@ class ShipDP:
         if dfc.any():
             D = -acb[dfc]
             c_buy = (p + mk.phi) * D + mk.pool_fee + W(0.0, 0.0, 0)
+            if not ru.pooling:
+                c_buy = np.full_like(D, np.inf)
             c_pay = pen[dfc] * D + W(0.0, 0.0, np.minimum(ni[dfc] + 1, N_MAX))
             cap = np.inf if ru.borrow_cap is None else ru.borrow_cap * G * E[dfc] / 1e6
             can = np.ones_like(D, bool) if not ru.no_consecutive_borrow else A[dfc] <= 1e-9
@@ -120,6 +125,12 @@ class ShipDP:
             An[dfc] = np.where(k == 2, Ab, 0.0)
             nn[dfc] = np.where(k == 1, np.minimum(ni[dfc] + 1, N_MAX), 0)
         return best, act, Bn, An, nn
+
+    def penalty(self, t, g, n):
+        """EUR per t of remaining deficit: FuelEU Annex IV with escalation, or price-linked."""
+        if self.ru.price_linked_penalty is not None:
+            return self.ru.price_linked_penalty * self.mk.pool_price[t] * np.ones_like(np.asarray(g, float))
+        return penalty_per_t(g, np.where(self.ru.escalation, n, 0))
 
     def fixed_costs(self, t, b, E):
         """Biofuel premium and ETS cost (EUR) for share b and energy E."""
@@ -189,9 +200,22 @@ class ShipDP:
                 cost[m] = self.fixed_costs(t, bv, E[m])
             g = (1 - b) * self.st.g0 + b * G_BIO
             acb = (self.G[t] - g) * E / 1e6 + B - self.ru.repay_ratio * A
-            sold = np.where(act == BANK_SELL, np.maximum(acb - Bn, 0.0), 0.0)
+            sold = np.where(act == BANK_SELL, np.maximum(acb - Bn, 0.0), 0.0) if self.ru.pooling else 0.0 * acb
             bought = np.where(act == BUY, -acb, 0.0)
-            rows.append({"year": int(self.years[t]), "mean_b": b.mean(),
+            p, phi = self.mk.pool_price[t], self.mk.phi
+            pen = self.penalty(t, g, n)
+            bio = self.st.c_bio * b * E / 1e3
+            ets = self.mk.ets_price[t] * self.mk.ets_share[t] * (1 - b) * self.st.ttw_co2 * E / 1e6
+            in_pool = (sold > 1e-9) | (act == BUY)
+            paid_pen = np.where(act == PAY, pen * np.maximum(-acb, 0), 0.0)
+            rows.append({"year": int(self.years[t]),
+                         "cost_bio": bio.mean(), "cost_ets": ets.mean(), "cost_fee": (self.mk.pool_fee * in_pool).mean(),
+                         "cost_pool_net": (bought * (p + phi) - sold * p).mean(),
+                         "cost_intermediation": (bought * phi).mean(), "cost_penalty": paid_pen.mean(),
+                         "energy_GJ": E.mean() / 1e3,
+                         "bio_abate_t": (b * E * (self.st.g0 - G_BIO) / 1e6).mean(),
+                         "borrow_t": An.mean(),
+                         "mean_b": b.mean(),
                          "sold_t": sold.mean(), "bought_t": bought.mean(),
                          "share_in_pool": ((sold > 1e-9) | (act == BUY)).mean(),
                          "share_bank_or_sell": (act == BANK_SELL).mean(), "share_buy": (act == BUY).mean(),

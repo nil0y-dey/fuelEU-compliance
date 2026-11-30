@@ -3,7 +3,7 @@
 Regulatory values come from data/raw/regulation; ship types and shocks from data/processed
 (run src/data_process.py and src/calibrate_shocks.py first).
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -49,11 +49,20 @@ class Rules:
     no_consecutive_borrow: bool = True
     exit_loses_bank: bool = True       # surplus bound to the ship
     escalation: bool = True
+    pooling: bool = True                       # False: no pools (each ship complies alone)
+    price_linked_penalty: float | None = None   # if set: penalty = this multiple of the year's pool
+                                                # price (CCTS 2x, Korea 3x), no escalation
 
 
 FUELEU = Rules()
-R0_FREE = Rules(borrow_cap=None, all_or_nothing=False, repay_ratio=1.0,
+# Rule ladder (model_spec section 10). "No borrowing in a pool year" is built into every variant:
+# a ship either borrows or buys in a pool for a given deficit.
+R0_FREE = Rules(borrow_cap=0.02, all_or_nothing=False, repay_ratio=1.0,
                 no_consecutive_borrow=False, exit_loses_bank=False, escalation=False)
+R1_SHIPBOUND = replace(R0_FREE, exit_loses_bank=True)
+R2_CAP = replace(R1_SHIPBOUND, all_or_nothing=True)
+R3_REPAY = replace(R2_CAP, repay_ratio=1.1, no_consecutive_borrow=True)
+R5_FUELEU = FUELEU
 
 # Biofuel (model_spec section 6): from MMMC 2025 B30 figures, USD/EUR 1.13
 G_BIO = 21.7          # g/MJ well-to-wake of the bio component
