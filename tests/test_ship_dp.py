@@ -73,3 +73,24 @@ def test_repayment_reduces_balance():
     E = 100e6
     c, act, *_ = dp.stage(0, zero_V(dp), 0.0, 10.0, 0, 0.0, E)
     assert act == BUY and c == pytest.approx(228 * 11.0 + 3000, rel=1e-6)   # 1.1 x 10 t repaid
+
+
+@pytest.mark.parametrize("smooth", [0.0, 0.05])
+def test_no_banking_at_flat_prices(smooth):
+    """At a flat pool price, banking loses value (discounting + exit risk): ships must not bank.
+    Guards against smoothing creating spurious banking."""
+    st = ShipType("lng_like", 1, 4e8, 80.0, 0.48, exit_hazard=0.15)
+    mk = Market(pool_price=np.full(len(YEARS), 150.0))
+    dp = ShipDP(st, mk, nB=18, nA=10, nq=7, logit_b=0.02, logit_bank=smooth)
+    sim = dp.simulate(dp.solve(), n_ships=1000).set_index("year")
+    banked_share = sim.mean_bank_t / (sim.mean_bank_t + sim.sold_t)
+    assert banked_share.loc[2026:2038].max() < 0.02
+
+
+def test_banking_before_limit_step():
+    """With a price that jumps at the 2030 limit step and no exit risk, ships bank in 2029."""
+    st = ShipType("lng_like", 1, 4e8, 80.0, 0.48, exit_hazard=0.0)
+    price = np.where(YEARS < 2030, 150.0, 300.0)
+    dp = ShipDP(st, Market(pool_price=price), nB=18, nA=10, nq=7)
+    sim = dp.simulate(dp.solve(), n_ships=1000).set_index("year")
+    assert sim.mean_bank_t.loc[2029] > 0.5 * (sim.mean_bank_t.loc[2029] + sim.sold_t.loc[2029])
