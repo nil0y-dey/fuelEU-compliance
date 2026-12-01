@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"
 PROC = ROOT / "data" / "processed"
 
-YEARS = np.arange(2025, 2040)                       # 2025..2039
+YEARS = np.arange(2025, 2056)                       # 2025..2055; results to 2050, 2051-55 run-out
+REPORT_END = 2050
 
 
 def limits(years=YEARS) -> np.ndarray:
@@ -33,11 +34,20 @@ class Market:
     """Prices faced by ships (exogenous until the market module closes the model)."""
     pool_price: np.ndarray = field(default_factory=lambda: np.full(len(YEARS), 208.0))  # EUR/tCO2eq
     phi: float = 20.0                  # buyer's intermediation spread, EUR/t (assumed; sensitivity)
-    pool_fee: float = 2300.0           # fixed cost per ship and year of joining a pool, EUR (calibrated: 92% pool share)
+    pool_fee: float = 100.0            # EUR per ship-year in a pool (recalibrated with access_loss, plan change log)
     ets_price: np.ndarray = field(default_factory=lambda: np.where(YEARS == 2025, 74.35, 80.0))  # EUR/tCO2
     ets_share: np.ndarray = field(default_factory=lambda: np.where(YEARS == 2025, 0.70, 1.0))
-    beta: float = 1 / 1.08             # 8% discount rate
+    beta: float = 1 / 1.08             # 8% real discount rate
     exit_hazard: float = 0.25          # P(ship leaves EU scope next year)
+    ren_mult: np.ndarray = field(default_factory=lambda: np.ones(len(YEARS)))  # renewable premium / C_BIO
+    inflation: float = 0.02            # erodes the nominal penalty in real terms (plan v2)
+    bio_fixed: float = 0.0             # EUR per ship-year for arranging any renewable supply (b > 0); friction
+    access_persistent: bool = False    # True: a fixed 7.5% of ships never use pools (instead of a yearly draw)
+    rfnbo_floor: np.ndarray = field(default_factory=lambda: np.zeros(len(YEARS)))   # bio-eq share forced by the RFNBO subtarget
+    rfnbo_premium: np.ndarray = field(default_factory=lambda: np.zeros(len(YEARS))) # EUR per bio-eq GJ for that share
+    access_loss: float = 0.075          # P(ship cannot use pools this year: inattention, contracts); calibrated to ~3.5% payers
+    b_max: np.ndarray = field(default_factory=lambda: np.clip(0.30 + 0.87 * (YEARS - 2034) / 16, 0.30, 1.17))
+    # technical cap on a ship's renewable share: drop-in B30 to 2034, rising to 100% by 2050 (retrofits, renewal)
 
 
 @dataclass
@@ -52,6 +62,8 @@ class Rules:
     pooling: bool = True                       # False: no pools (each ship complies alone)
     price_linked_penalty: float | None = None   # if set: penalty = this multiple of the year's pool
                                                 # price (CCTS 2x, Korea 3x), no escalation
+    cumulative_escalation: bool = False         # reform: count penalty years without reset
+    penalty_indexed: bool = False               # penalty constant in real terms (else eroded by inflation)
 
 
 FUELEU = Rules()
@@ -67,7 +79,14 @@ R5_FUELEU = FUELEU
 # Biofuel (model_spec section 6): from MMMC 2025 B30 figures, USD/EUR 1.13
 G_BIO = 21.7          # g/MJ well-to-wake of the bio component
 C_BIO = 22.4          # EUR per GJ of biofuel, premium over VLSFO
-B_GRID = np.round(np.arange(0.0, 0.301, 0.05), 2)   # biofuel energy share choices (up to B30)
+# renewable (bio-equivalent) energy share choices; fine steps at low shares for the 2025 calibration
+def b_max_path(reach=2050):
+    """Technical cap on a ship's renewable share: 0.30 to 2034, linear to 1.17 (all e-fuel) by `reach`."""
+    return np.clip(0.30 + 0.87 * (YEARS - 2034) / (reach - 2034), 0.30, 1.17)
+
+
+B_GRID = np.array([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.65, 0.80, 1.0, 1.17])
+# 1.17 bio-equivalent units = 100% e-fuel (81.5 vs 69.8 g/MJ abated per GJ), reaching ~10 g/MJ
 TTW_CO2_FOSSIL = 76.85                               # g CO2/MJ tank-to-wake, LFO (3.151 / 0.041)
 TTW_CO2_LNG = 56.0                                   # g CO2/MJ tank-to-wake, LNG (2.750 / 0.0491)
 
@@ -83,6 +102,7 @@ class ShipType:
     ttw_co2: float = TTW_CO2_FOSSIL   # g fossil CO2/MJ tank-to-wake (ETS base); LNG ~56
     exit_hazard: float | None = None  # P(leave EU scope next year); None = Market default
     g0_quantiles: tuple = ()          # within-type intensity distribution (101 quantiles, 0..100%)
+    access_override: float | None = None   # per-class access-loss probability (persistent non-access variant)
 
 
 GROUPS = {

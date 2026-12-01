@@ -24,7 +24,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from .params import YEARS, C_BIO, Market, Rules, ShipType, ship_types, penalty_per_t
+from .params import YEARS, C_BIO, TTW_CO2_FOSSIL, Market, Rules, ShipType, ship_types, penalty_per_t
+from .renewables import RenewableMarket
 from .ship_dp import ShipDP
 
 GRID = dict(nB=18, nA=10, nq=7)       # coarser grids than the single-ship check, for speed
@@ -73,8 +74,8 @@ def _solve_class(args):
     return sim
 
 
-def run_all(classes, market, rules, workers=None):
-    jobs = [(st, w, market, rules, i) for i, (st, w) in enumerate(classes)]
+def run_all(classes, market, rules, workers=None, seed0=0):
+    jobs = [(st, w, market, rules, seed0 + i) for i, (st, w) in enumerate(classes)]
     workers = workers or os.cpu_count() or 1
     if workers > 1:
         with ProcessPoolExecutor(workers) as ex:
@@ -91,14 +92,16 @@ def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
                                                      "share_borrow", "mean_bank_t", "cost_bio", "cost_ets",
                                                      "cost_fee", "cost_pool_net", "cost_intermediation",
                                                      "cost_penalty", "energy_GJ", "bio_abate_t",
-                                                     "borrow_t", "cost_bank_credit"]})
+                                                     "borrow_t", "cost_bank_credit", "bio_GJ",
+                                                     "gap_t", "payer_repeat", "escal_paid"]})
     f = g.groupby("year").agg(supply_t=("S", "sum"), demand_t=("D", "sum"), ships=("weight", "sum"),
                               b=("mean_b_w", "sum"), pool=("share_in_pool_w", "sum"),
                               pay=("share_pay_w", "sum"), borrow=("share_borrow_w", "sum"),
                               bank_t=("mean_bank_t_w", "sum"),
                               **{c: (c + "_w", "sum") for c in ["cost_bio", "cost_ets", "cost_fee", "cost_pool_net",
                                                                  "cost_intermediation", "cost_penalty", "energy_GJ",
-                                                                 "bio_abate_t", "borrow_t", "cost_bank_credit"]})
+                                                                 "bio_abate_t", "borrow_t", "cost_bank_credit",
+                                                                 "bio_GJ", "gap_t", "payer_repeat", "escal_paid"]})
     for c in ["b", "pool", "pay", "borrow"]:
         f[c] = f[c] / f.ships
     f.rename(columns={"b": "mean_bio_share", "pool": "share_in_pool", "pay": "share_pay",
@@ -106,38 +109,81 @@ def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
     return f
 
 
-def solve_equilibrium(types=None, spread=SPREAD, market=None, rules=None, p0=None,
-                      max_iter=30, tol=0.03, step=0.5, damp=None, verbose=True, workers=None):
-    """Find the price path where pool supply = demand in every year (relative gap < tol)."""
+def solve_equilibrium(types=None, spread=SPREAD, market=None, rules=None, p0=None, renew: RenewableMarket = None,
+                      m0=None, max_iter=30, tol=0.03, step=0.5, verbose=True, workers=None, checkpoint=None):
+    """Prices where pool supply = demand in every year (relative gap < tol) and, with `renew`,
+    where renewable demand = supply (|log gap| < tol, or the price sits at the e-fuel ceiling)."""
     types = types or ship_types()
     market = market or Market()
     rules = rules or Rules()
     offsets = (np.arange(len(types)) + 0.5) / len(types)
     classes = [c for st, o in zip(types, offsets) for c in cost_classes(st, spread, o)]
+    if market.access_persistent:      # a fixed share of ships never uses pools; the rest always can
+        th = market.access_loss
+        classes = ([(replace(st, access_override=0.0), w * (1 - th)) for st, w in classes]
+                   + [(replace(st, name=st.name + "_na", access_override=1.0), w * th) for st, w in classes])
     p = np.array(p0 if p0 is not None else market.pool_price, float)
-    p_max = float(penalty_per_t(91.5, 0)) - market.phi          # buyers never pay more than the penalty
+    m = np.array(m0 if m0 is not None else market.ren_mult, float)
+    if renew is not None and renew.efuel_K is None:
+        m = np.minimum(m, renew.cap_mult)
+    real = 1.0 if rules.penalty_indexed else (1 + market.inflation) ** -(YEARS[:len(p)] - 2025)
+    p_max = float(penalty_per_t(91.5, 0)) * real * 2.0 - market.phi   # escalated buyers pay up to 2x
     if rules.price_linked_penalty is not None:
-        p_max = 1000.0                                           # penalty moves with the price
-    steps = np.full(len(p), step)
-    last_gap = np.zeros(len(p))
+        p_max = np.full(len(p), 1000.0)                                  # penalty moves with the price
+    steps = np.full(len(p), step); bsteps = np.full(len(p), 0.3)
+    last_gap = np.zeros(len(p)); last_b = np.zeros(len(p)); bgap = np.zeros(len(p)); hist = []
     for it in range(1, max_iter + 1):
-        sim = run_all(classes, replace(market, pool_price=p), rules, workers)
+        sim = run_all(classes, replace(market, pool_price=p, ren_mult=m), rules, workers)
         f = aggregate(sim)
         gap = ((f.demand_t - f.supply_t) / (f.demand_t + f.supply_t + 1e-9)).to_numpy()
+        if renew is not None:
+            q = f.bio_GJ.to_numpy()
+            if renew.efuel_K is None:
+                at_cap = (m >= renew.cap_mult * 0.999) & (q >= renew.q_bar * renew.cap_mult ** renew.eps)
+                bgap = np.where(at_cap, 0.0, np.clip(np.log(np.maximum(q, 1.0) / (renew.q_bar * m ** renew.eps)), -1.5, 1.5))
+            else:
+                bgap = np.clip(np.log(np.maximum(q, 1.0) / renew.q_supply(m)), -1.5, 1.5)
+        if checkpoint is not None:
+            pd.DataFrame({"year": YEARS[:len(p)], "price": p, "ren_mult": m, "gap": gap, "ren_gap": bgap}).to_csv(
+                checkpoint, index=False)
         if verbose:
-            print(f"iter {it:2d}  max|gap| {np.abs(gap).max():.3f}  "
-                  f"p2025 {p[0]:6.1f}  p2030 {p[5]:6.1f}  p2035 {p[10]:6.1f}", flush=True)
-        if np.abs(gap).max() < tol:
-            return Equilibrium(p, f.assign(price=p, gap=gap), sim, True, it)
-        # adaptive step per year: halve it when the gap changes sign (price overshot)
+            t40 = min(15, len(p) - 1)
+            print(f"iter {it:2d}  pool |gap| {np.abs(gap).max():.3f} ({YEARS[np.abs(gap).argmax()]})  "
+                  f"renew |gap| {np.abs(bgap).max():.3f}  p25 {p[0]:5.0f} p30 {p[5]:5.0f} p35 {p[10]:5.0f} "
+                  f"p40 {p[t40]:5.0f} p45 {p[min(20, len(p)-1)]:5.0f}  m30 {m[5]:.2f} m40 {m[t40]:.2f}", flush=True)
+        if np.abs(gap).max() < tol and np.abs(bgap).max() < tol:
+            break
+        # outcome-based stop (plan change log, 1 Dec 2026): outside the step years 2043-47 every market has
+        # cleared, and the 2040-50 abatement gap has moved < 1% over three iterations
+        yrs = YEARS[:len(p)]
+        hist.append(f.gap_t[(f.index >= 2040) & (f.index <= 2050)].sum())
+        outside = (yrs < 2043) | (yrs > 2047)
+        if (it >= 12 and len(hist) >= 4 and np.abs(gap[outside]).max() < tol and np.abs(bgap).max() < 0.10
+                and max(abs(h / hist[-1] - 1) for h in hist[-4:-1]) < 0.01):
+            if verbose:
+                print("stop: outcome stable, residual gaps only in step years", flush=True)
+            break
+        # adaptive steps: halve when the gap changes sign (overshoot)
         flip = np.sign(gap) * np.sign(last_gap) < 0
         steps = np.where(flip, steps / 2, np.minimum(steps * 1.2, step))
-        last_gap = gap
+        bflip = np.sign(bgap) * np.sign(last_b) < 0
+        bsteps = np.where(bflip, bsteps / 2, np.minimum(bsteps * 1.2, 0.5))
+        last_gap, last_b = gap, bgap
+        if renew is not None:
+            # move the renewable price, and carry the pool price with the marginal renewable cost
+            # (p ~ (m C_BIO - s) / R_BIO); then correct the pool margin by its own gap
+            m_new = m * np.exp(bsteps * bgap)
+            m_new = np.minimum(m_new, renew.cap_mult) if renew.efuel_K is None else np.minimum(m_new, 20.0)
+            s_ets = market.ets_price * market.ets_share * TTW_CO2_FOSSIL / 1e3
+            ratio = np.maximum(m_new * C_BIO - s_ets, 1.0) / np.maximum(m * C_BIO - s_ets, 1.0)
+            p, m = p * ratio, m_new
         p = np.clip(p * np.exp(steps * gap), 1.0, p_max)
-        if steps.max() < 0.005:            # prices pinned down; remaining gap is supply lumpiness
-            break
-    return Equilibrium(p, f.assign(price=p, gap=gap), sim, np.abs(gap).max() < tol, it)
-    
+        if steps.max() < 0.005 and (renew is None or bsteps.max() < 0.005):
+            break                          # prices pinned down; remaining gap is supply lumpiness
+    ok = bool(np.abs(gap).max() < tol and np.abs(bgap).max() < tol)
+    eq = Equilibrium(p, f.assign(price=p, gap=gap, ren_mult=m, ren_gap=bgap), sim, ok, it)
+    eq.ren_mult = m
+    return eq
 
 
 TARGETS_2025 = {"price": 208.0, "share_pay": 0.035, "share_borrow": 0.02, "share_in_pool": 0.92}

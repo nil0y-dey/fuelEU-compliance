@@ -13,7 +13,7 @@ import numpy as np
 from .params import (YEARS, B_GRID, G_BIO, Market, Rules, ShipType, limits, penalty_per_t)
 
 BANK_SELL, BUY, PAY, BORROW = 0, 1, 2, 3
-N_MAX = 3                     # escalation counter cap (multiplier up to 1.3)
+N_MAX = 10                    # escalation counter cap (multiplier up to 2.0)
 
 
 @dataclass
@@ -34,6 +34,7 @@ class ShipDP:
         self.st, self.mk, self.ru = st, market or Market(), rules or Rules()
         self.lam = logit_b * st.E_median_MJ / 1e3
         self.lam_bank = logit_bank * st.E_median_MJ / 1e3
+        self.theta = st.access_override if st.access_override is not None else market.access_loss
         self.h = st.exit_hazard if st.exit_hazard is not None else self.mk.exit_hazard
         self.years = np.asarray(years)
         self.T = len(self.years)
@@ -47,16 +48,18 @@ class ShipDP:
         self.E_w = w / np.sqrt(np.pi)
 
     # ---------------------------------------------------------------- one year, after shocks
-    def stage(self, t, V_next, B, A, n, b, E, rng=None):
+    def stage(self, t, V_next, B, A, n, b, E, rng=None, access=True):
         """Best flexibility action after E is known. Broadcasts over B, A, n, E.
         Returns (cost incl. discounted continuation, action, B', A', n')."""
         mk, ru, st = self.mk, self.ru, self.st
         G, p, beta, h = self.G[t], self.price(t), mk.beta, self.h
         B, A, n, E = np.broadcast_arrays(*(np.asarray(v, float) for v in (B, A, n, E)))
-        g = (1 - b) * st.g0 + b * G_BIO
+        be = b + self.mk.rfnbo_floor[t]
+        g = np.maximum((1 - be) * st.g0 + be * G_BIO, 10.0)
         cb = (G - g) * E / 1e6
         acb = cb + B - ru.repay_ratio * A
         ni = np.minimum(n, N_MAX).astype(int)
+        keep = ni if ru.cumulative_escalation else np.zeros_like(ni)   # count after a year without penalty
         pen = np.broadcast_to(self.penalty(t, g, n), acb.shape)
 
         def W(Bn, An, nn):
@@ -75,10 +78,11 @@ class ShipDP:
                                     a_s[..., None]], axis=-1)
             cands = np.where(cands <= a_s[..., None], cands, np.nan)
             sold = a_s[..., None] - cands
-            if not ru.pooling:                       # surplus cannot be sold: bank it or let it lapse
-                c = W(cands, 0.0, 0) + 0.0 * sold
+            ks = keep[sur][..., None]
+            if not (ru.pooling and access):                       # surplus cannot be sold: bank it or let it lapse
+                c = W(cands, 0.0, ks) + 0.0 * sold
             else:
-                c = -p * sold + mk.pool_fee * (sold > 1e-9) + W(cands, 0.0, 0)
+                c = -p * sold + mk.pool_fee * (sold > 1e-9) + W(cands, 0.0, ks)
             c = np.where(np.isnan(cands), np.inf, c)
             # option 1: sell everything (bank 0, candidate index 0); option 2: best positive bank
             c_sell = c[..., 0]
@@ -98,13 +102,15 @@ class ShipDP:
                 best[sur] = np.minimum(c_sell, c_bank)
             k = np.where(bank, kb, 0)
             Bn[sur] = np.take_along_axis(np.nan_to_num(cands), k[..., None], -1)[..., 0]
+            nn[sur] = keep[sur]
 
         # deficit: buy, pay, or borrow
         dfc = ~sur
         if dfc.any():
             D = -acb[dfc]
-            c_buy = (p + mk.phi) * D + mk.pool_fee + W(0.0, 0.0, 0)
-            if not ru.pooling:
+            kd = keep[dfc]
+            c_buy = (p + mk.phi) * D + mk.pool_fee + W(0.0, 0.0, kd)
+            if not (ru.pooling and access):
                 c_buy = np.full_like(D, np.inf)
             c_pay = pen[dfc] * D + W(0.0, 0.0, np.minimum(ni[dfc] + 1, N_MAX))
             cap = np.inf if ru.borrow_cap is None else ru.borrow_cap * G * E[dfc] / 1e6
@@ -115,15 +121,27 @@ class ShipDP:
             else:
                 Ab = np.minimum(D, cap); rest = D - Ab
             exit_borrow = ru.repay_ratio * pen[dfc] * Ab          # Art. 20(4)
-            v_b = interp_V(V_next, self.B_grid, self.A_grid, 0.0, Ab, 0)
+            v_b = interp_V(V_next, self.B_grid, self.A_grid, 0.0, Ab, kd)
             c_bor = pen[dfc] * rest + beta * ((1 - h) * v_b + h * exit_borrow)
             c_bor = np.where(can, c_bor, np.inf)
             opts = np.stack([c_buy, c_pay, c_bor], -1)
-            k = np.argmin(opts, -1)
-            best[dfc] = np.take_along_axis(opts, k[..., None], -1)[..., 0]
+            if self.lam_bank > 0:
+                # logit over buy / pay / borrow (same scale as bank-vs-sell): smooths the kink where
+                # ships are indifferent between paying the penalty and buying at the pool price
+                mn = opts.min(-1, keepdims=True)
+                e = np.exp(-(opts - mn) / self.lam_bank)
+                best[dfc] = mn[..., 0] - self.lam_bank * np.log(e.sum(-1))
+                if rng is not None:
+                    pr = e / e.sum(-1, keepdims=True)
+                    k = (pr.cumsum(-1) < rng.random(pr.shape[:-1])[..., None]).sum(-1).clip(0, 2)
+                else:
+                    k = np.argmin(opts, -1)
+            else:
+                k = np.argmin(opts, -1)
+                best[dfc] = np.take_along_axis(opts, k[..., None], -1)[..., 0]
             act[dfc] = np.array([BUY, PAY, BORROW])[k]
             An[dfc] = np.where(k == 2, Ab, 0.0)
-            nn[dfc] = np.where(k == 1, np.minimum(ni[dfc] + 1, N_MAX), 0)
+            nn[dfc] = np.where(k == 1, np.minimum(ni[dfc] + 1, N_MAX), kd)
         return best, act, Bn, An, nn
 
     # hooks overridden by the biofuel-shock model (src/model/bio_shock.py)
@@ -136,19 +154,24 @@ class ShipDP:
     def price(self, t):
         return self.mk.pool_price[t]
 
-    def cbio(self):
-        return self.st.c_bio
+    def cbio(self, t):
+        """Renewable premium per bio-equivalent GJ: the ship's cost class x the market multiplier."""
+        return self.st.c_bio * self.mk.ren_mult[t]
 
     def penalty(self, t, g, n):
-        """EUR per t of remaining deficit: FuelEU Annex IV with escalation, or price-linked."""
+        """EUR (real 2025) per t of remaining deficit: Annex IV with escalation, or price-linked.
+        The EUR 2,400 is nominal, so inflation erodes it unless the rules index it."""
         if self.ru.price_linked_penalty is not None:
             return self.ru.price_linked_penalty * self.price(t) * np.ones_like(np.asarray(g, float))
-        return penalty_per_t(g, np.where(self.ru.escalation, n, 0))
+        pen = penalty_per_t(g, np.where(self.ru.escalation, np.minimum(n, N_MAX), 0))
+        if not self.ru.penalty_indexed:
+            pen = pen / (1 + self.mk.inflation) ** (self.years[t] - 2025)
+        return pen
 
     def fixed_costs(self, t, b, E):
         """Biofuel premium and ETS cost (EUR) for share b and energy E."""
         st, mk = self.st, self.mk
-        bio = self.cbio() * b * E / 1e3
+        bio = self.cbio(t) * b * E / 1e3 + mk.bio_fixed * (b > 0) + mk.rfnbo_premium[t] * mk.rfnbo_floor[t] * E / 1e3
         ets = mk.ets_price[t] * mk.ets_share[t] * (1 - b) * st.ttw_co2 * E / 1e6
         return bio + ets
 
@@ -157,7 +180,13 @@ class ShipDP:
         B, A, n = (np.asarray(v, float)[..., None] for v in (B, A, n))
         out = []
         for b in B_GRID:
+            if b > self.mk.b_max[t] + 1e-9:                  # above the technical cap: not available
+                out.append(np.full(np.broadcast(B, A, n).shape[:-1], np.inf))
+                continue
             c, *_ = self.stage(t, V_next, B, A, n, b, self.E_nodes)
+            if self.theta > 0:                     # some years the ship cannot use pools
+                c0, *_ = self.stage(t, V_next, B, A, n, b, self.E_nodes, access=False)
+                c = (1 - self.theta) * c + self.theta * c0
             c = c + self.fixed_costs(t, b, self.E_nodes)
             out.append((c * self.E_w).sum(-1))
         return np.stack(out, -1)
@@ -167,7 +196,8 @@ class ShipDP:
         if self.lam <= 0:
             return Q.min(-1)
         m = Q.min(-1, keepdims=True)
-        return (m - self.lam * np.log(np.exp(-(Q - m) / self.lam).sum(-1, keepdims=True)))[..., 0]
+        with np.errstate(invalid="ignore"):
+            return (m - self.lam * np.log(np.exp(-(Q - m) / self.lam).sum(-1, keepdims=True)))[..., 0]
 
     def choose_b(self, Q, rng):
         if self.lam <= 0:
@@ -208,21 +238,28 @@ class ShipDP:
             E = self.st.E_median_MJ * np.exp(sigma_scale * self.st.sigma_e * rng.standard_normal(n_ships))
             cost = np.zeros(n_ships); act = np.zeros(n_ships, int)
             Bn = np.zeros(n_ships); An = np.zeros(n_ships); nn = np.zeros(n_ships)
+            acc = rng.random(n_ships) >= self.theta
             for bv in np.unique(b):
-                m = b == bv
-                c, a_, Bn[m], An[m], nn[m] = self.stage(t, V_next, B[m], A[m], n[m], bv, E[m], rng)
-                act[m] = a_
-                cost[m] = self.fixed_costs(t, bv, E[m])
-            g = (1 - b) * self.st.g0 + b * G_BIO
+                for av in (True, False):
+                    m = (b == bv) & (acc == av)
+                    if not m.any():
+                        continue
+                    c, a_, Bn[m], An[m], nn[m] = self.stage(t, V_next, B[m], A[m], n[m], bv, E[m], rng, access=av)
+                    act[m] = a_
+                    cost[m] = self.fixed_costs(t, bv, E[m])
+            be = b + self.mk.rfnbo_floor[t]
+            g = np.maximum((1 - be) * self.st.g0 + be * G_BIO, 10.0)
             acb = (self.G[t] - g) * E / 1e6 + B - self.ru.repay_ratio * A
-            sold = np.where(act == BANK_SELL, np.maximum(acb - Bn, 0.0), 0.0) if self.ru.pooling else 0.0 * acb
+            sold = np.where((act == BANK_SELL) & acc, np.maximum(acb - Bn, 0.0), 0.0) if self.ru.pooling else 0.0 * acb
             bought = np.where(act == BUY, -acb, 0.0)
             p, phi = self.price(t), self.mk.phi
             pen = self.penalty(t, g, n)
-            bio = self.cbio() * b * E / 1e3
+            bio = self.cbio(t) * b * E / 1e3
             ets = self.mk.ets_price[t] * self.mk.ets_share[t] * (1 - b) * self.st.ttw_co2 * E / 1e6
             in_pool = (sold > 1e-9) | (act == BUY)
             paid_pen = np.where(act == PAY, pen * np.maximum(-acb, 0), 0.0)
+            payer = act == PAY
+            gap_t = np.where(payer, np.maximum(-acb, 0), 0.0)
             rows.append({"year": int(self.years[t]),
                          "cost_bio": bio.mean(), "cost_ets": ets.mean(), "cost_fee": (self.mk.pool_fee * in_pool).mean(),
                          "cost_pool_net": (bought * (p + phi) - sold * p).mean(),
@@ -230,12 +267,16 @@ class ShipDP:
                          "energy_GJ": E.mean() / 1e3,
                          "bio_abate_t": (b * E * (self.st.g0 - G_BIO) / 1e6).mean(),
                          "borrow_t": An.mean(),
+                         "bio_GJ": (b * E / 1e3).mean(),
                          "mean_b": b.mean(),
                          "sold_t": sold.mean(), "bought_t": bought.mean(),
                          "share_in_pool": ((sold > 1e-9) | (act == BUY)).mean(),
                          "share_bank_or_sell": (act == BANK_SELL).mean(), "share_buy": (act == BUY).mean(),
                          "share_pay": (act == PAY).mean(), "share_borrow": (act == BORROW).mean(),
-                         "mean_bank_t": Bn.mean(), "mean_fixed_cost_eur": cost.mean()})
+                         "mean_bank_t": Bn.mean(), "mean_fixed_cost_eur": cost.mean(),
+                         "gap_t": gap_t.mean(),                                    # deficit paid for, not abated
+                         "payer_repeat": (payer & (n >= 1)).mean(),               # payers who paid last year too
+                         "escal_paid": (payer * (1 + np.where(self.ru.escalation, np.minimum(n, N_MAX), 0) / 10)).mean()})
             stay = rng.random(n_ships) >= self.h
             # value of surplus that leaves the model: transferable bank of exiting ships (sold),
             # and every ship's bank at the end of the horizon (valued at the pool price, as in V_T)

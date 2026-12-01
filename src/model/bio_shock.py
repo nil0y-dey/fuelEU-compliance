@@ -55,12 +55,13 @@ class ShockedShipDP(ShipDP):
         self.price_z = np.asarray(price_z)
         self.z = 1
         self.z_path = None
+        self.mu = np.ones_like(self.price_z)          # biofuel supply-curve multiplier by year, state
 
     def price(self, t):
         return self.price_z[t, self.z]
 
-    def cbio(self):
-        return self.st.c_bio * self.m[self.z]
+    def cbio(self, t):
+        return self.st.c_bio * self.m[self.z] * self.mu[t, self.z]
 
     def solve(self) -> Solution:
         nB, nA, nZ = len(self.B_grid), len(self.A_grid), 3
