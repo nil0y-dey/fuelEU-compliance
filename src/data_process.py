@@ -8,7 +8,7 @@ Writes  data/processed/mrv_panel.csv.gz        one row per ship (IMO) and year, 
         data/processed/mrv_summary_by_year.csv  fleet totals per year
         data/processed/fleet_2025_check.csv     2025 aggregates to compare with published outcomes
 
-Method (see docs/model_spec.md when written):
+Method:
 1. Read the "Full" and (2024+) "Partial" emission reports; sum partial reports per ship and year.
 2. FuelEU scope share = (intra-EU voyages + in-port emissions + 0.5 x voyages to/from the EU) / total,
    from the CO2 voyage split. It matches the ETS column reported from 2024.

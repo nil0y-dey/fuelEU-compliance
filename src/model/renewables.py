@@ -1,12 +1,12 @@
-"""Renewable-fuel supply for 2025-2055 (analysis plan v2, section 3).
+"""Renewable-fuel supply, 2025-2055.
 
 Renewables are counted in bio-equivalent GJ: one unit abates as much as 1 GJ of biofuel replacing
 fossil oil (0.0698 t CO2eq). Two sources:
-  - biofuel, premium C_BIO * (Q / Qbar_t)^(1/eps) per GJ. Qbar_t is the fleet's biofuel use in the
-    calibrated 2025-2039 equilibrium up to 2035 (data/raw/market/bio_supply_anchor.csv), so the
-    calibrated model is reproduced; after 2035 it grows linearly to `growth` x the 2035 level by
-    2050 (plan: 2x central; 1x and 3x robustness), flat after.
-  - e-fuel (RFNBO), unlimited at its delivered price (scenario). Its premium per bio-equivalent GJ
+  - biofuel, premium C_BIO * (Q / Qbar_t)^(1/eps) per GJ, eps = 2. Qbar_t (bio_reference) is the
+    volume that meets the fleet's net requirement at the limit up to 2035, then grows to
+    `growth` x the 2035 level by 2050 (central 2x; 1x and 3x as scenarios).
+  - e-fuel (RFNBO) from 2035, at its delivered price (scenario), unlimited or with a capacity path
+    beyond which its cost rises with elasticity 2. Its premium per bio-equivalent GJ
     is s + (0.0698 / r) * (P_e - P_VLSFO - s), with r = 0.0815 t/GJ abated (10 g/MJ) and s the ETS
     saving per GJ; r doubles to 2033 (RFNBO reward factor 2, Art. 5(1)).
 The renewable price is the lower of the two at the margin: e-fuel caps the biofuel price.
@@ -15,13 +15,13 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from .params import YEARS, C_BIO, TTW_CO2_FOSSIL, RAW
+from .params import YEARS, C_BIO, TTW_CO2_FOSSIL, PROC, limits
 
 R_BIO = 0.0698                     # t CO2eq per GJ, biofuel replacing oil
 R_EFUEL = (91.5 - 10.0) / 1e3      # t CO2eq per GJ, e-fuel at 10 g/MJ replacing oil
 P_VLSFO = 10.2                     # EUR/GJ (USD 474/t, 1.13 USD/EUR, 41 GJ/t; MMMC 2026)
 EFUEL = {"low": (45.0, 30.0), "central": (60.0, 45.0), "high": (80.0, 70.0)}   # EUR/GJ, 2030 -> 2050
-EFUEL_FROM = 2035                  # no e-fuel at scale before (capacity); plan v2 change log
+EFUEL_FROM = 2035                  # first year with e-fuel supply at scale
 
 
 @dataclass
@@ -49,9 +49,15 @@ class RenewableMarket:
 
 
 def bio_reference(growth=2.0, years=YEARS):
-    a = pd.read_csv(RAW / "market" / "bio_supply_anchor.csv").set_index("year").bio_PJ * 1e6
-    q = np.array([a.get(y, np.nan) for y in years], float)
-    q35 = a[2035]
+    """Biofuel volume (GJ) supplied at the 2025 premium. Until 2035: the volume that meets the
+    2025 fleet's net requirement at each year's limit, sum((g - G_t) E) / R_BIO over FuelEU ships
+    in the MRV panel. After 2035: grows linearly to `growth` x the 2035 volume by 2050, then flat."""
+    p = pd.read_csv(PROC / "mrv_panel.csv.gz", low_memory=False)
+    p = p[(p.year == 2025) & p.fueleu_candidate & (p.energy_scope_MJ > 0)]
+    req = lambda G: max(((p.ghgie_g_per_MJ - G) * p.energy_scope_MJ).sum() / 1e6, 0.0) / R_BIO
+    G = limits(years)
+    q = np.array([req(g) for g in G], float)
+    q35 = req(limits(np.array([2035]))[0])
     after = years > 2035
     q[after] = q35 * (1 + (growth - 1) * np.minimum(years[after] - 2035, 15) / 15)
     return q

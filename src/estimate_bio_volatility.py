@@ -1,13 +1,12 @@
-"""Rough estimate of biofuel-premium volatility (sigma for src/model/bio_shock.py).
+"""Volatility of the biofuel premium (s.d. sigma of the common shock in src/model/bio_shock.py).
 
 Run from the repository root:  python src/estimate_bio_volatility.py
 Reads data/raw/market/biofuel_premium_points.csv: Rotterdam B30-over-VLSFO premium points from
-public reports (one half-month average, one annual average, weekly snapshots). Takes the mean per
-year, computes year-on-year log changes, and converts their sd into the stationary sd of log
-premium for an AR(1) with persistence rho: sd(dlog) = sigma * sqrt(2 (1 - rho)).
-Caveat: few points on mixed bases (rebated/unrebated blends, snapshots vs averages), which inflates
-the variance; treat as a range, not a point estimate. A proper weekly series (e.g. compiled from
-ENGINE's weekly Biofuel Bunker Snapshot, 2023 onwards) would sharpen it.
+public reports (a half-month average, an annual average, weekly snapshots). Takes the mean per year,
+computes year-on-year log changes and converts their s.d. into the stationary s.d. of the log premium
+of an AR(1) with persistence rho: sd(dlog) = sigma * sqrt(2 (1 - rho)).
+The points are few and on mixed bases (rebated and unrebated blends, snapshots and averages), so the
+estimate is used as a range (0.30-0.55), not a point value.
 """
 from pathlib import Path
 import numpy as np

@@ -8,7 +8,7 @@ Writes  data/processed/shock_params.csv        parameters for the model, with sa
         data/processed/shock_year_effects.csv  common (year) and ship-type-by-year effects
         data/processed/shock_attrition.csv     exit rates and survivor check
 
-Model (proposal v2, Section 5):
+Model:
     ln E_it = mu_i + delta_{k(i),t} + u_it,     u_it = rho * u_i,t-1 + e_it
     delta_{k,t} = eta_t + tau_{k,t}             eta_t: common to all ships; tau: ship-type deviation
 E_it is a ship's energy in FuelEU scope. mu_i (ship effect) absorbs size and deployment level;

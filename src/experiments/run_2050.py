@@ -1,166 +1,200 @@
-"""Layer-1 experiments of the locked analysis plan v2 (docs/analysis_plan.md, section 5).
+"""Ship-level market equilibria, 2025-2050, for the experiments in docs/analysis_plan.md.
 
-Each experiment is one ship-level market equilibrium for 2025-2055 (results reported to 2050).
-Run from the repository root, one experiment at a time (about 1 hour each with 2 CPUs):
-    python -m src.experiments.run_2050 E2_central
+Each experiment solves the joint pool and renewable-fuel market equilibrium for 2025-2055 (2051-2055
+are run-out years) and writes
+    results/fleet_<name>.csv     fleet outcomes by year
+    results/summary_<name>.csv   headline outcomes, 2025 fit and the code fingerprint
+Interrupted runs resume from results/.checkpoints/<name>.csv.
+
+Usage, from the repository root:
     python -m src.experiments.run_2050 --list
-Outputs: results/eq2050_<name>.csv (fleet by year) and results/eq2050_summary.csv (one row each).
+    python -m src.experiments.run_2050 base_central cumulative_central
+    python -m src.experiments.run_2050 --collect      # results/summary.csv from all summary files
+
+Starting values: the base case starts from a fixed path (below); every other experiment starts
+from the base-case equilibrium. Starting values change the number of iterations, not the
+equilibrium, except within the residual band of the 2043-2047 step years (docs/analysis_plan.md).
 """
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+import hashlib
 from pathlib import Path
 import sys
+
 import numpy as np
 import pandas as pd
 
-from src.model.params import YEARS, REPORT_END, Market, FUELEU, PROC, penalty_per_t, b_max_path, C_BIO
 import src.model.market as M
-from src.model.market import solve_equilibrium
-from src.model.renewables import renewable_market, abatement_cost_per_t, efuel_capacity, R_EFUEL, R_BIO
+from src.model.params import YEARS, REPORT_END, Market, Rules, FUELEU, b_max_path, C_BIO
+from src.model.renewables import renewable_market, efuel_capacity, R_EFUEL, R_BIO
 
-OUT = Path(__file__).resolve().parents[2] / "results"
-TRANSFERABLE = replace(FUELEU, exit_loses_bank=False)
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "results"
+CHECKPOINTS = OUT / ".checkpoints"
 
+NO_ESCALATION = replace(FUELEU, escalation=False)
 CUMULATIVE = replace(FUELEU, cumulative_escalation=True)
-INDEXED = replace(FUELEU, penalty_indexed=True)   # constant real value; an energy-cost index is the same here,
-                                                  # because fuel prices are flat in real terms in all scenarios
+INDEXED = replace(FUELEU, penalty_indexed=True)
+TRANSFERABLE_BANK = replace(FUELEU, exit_loses_bank=False)
 
-# yearly access-loss probability that reproduces a 2025 penalty-paying share of 2.1% / 4.2% (calibrated 1 Dec 2026).
-# 4.2% is the most this mechanism yields: ships without pool access borrow instead (2% cap covers 2025 deficits).
-ACCESS_FOR_PAY = {2: 0.039, 4: 0.108}
+# Yearly probability of no pool access that reproduces a 2025 penalty-paying share of 2.1% and 4.2%
+# (base: 0.075 for 3.5%). Higher shares are not reachable: ships without pool access borrow instead.
+ACCESS_LOSS_PAY2 = 0.039
+ACCESS_LOSS_PAY4 = 0.108
 
-# name: (rules, e-fuel scenario, biofuel growth, discount rate, Market overrides, renewable-market overrides)
+
+@dataclass(frozen=True)
+class Experiment:
+    rules: Rules = FUELEU
+    efuel: str = "central"                  # e-fuel cost path: low, central, high
+    bio_growth: float = 2.0                 # biofuel volume in 2050 relative to 2035
+    discount: float = 0.08                  # real discount rate
+    efuel_capacity_PJ: float | None = None  # bio-equivalent PJ of e-fuel by 2050; None = unlimited
+    capability_year: int = 2050             # year by which ships can run on 100% e-fuel
+    rfnbo_subtarget: bool = False           # 2% RFNBO from 2034 (Art. 5(3))
+    market: dict = field(default_factory=dict)    # other Market settings
+    numerics: dict = field(default_factory=dict)  # n_classes, n_sim, logit_scale
+
+
 EXPERIMENTS = {
-    # Gate 1 / RQ2
-    "E2_central": (FUELEU, "central", 2.0, 0.08, {}, {}),
-    "E4_noescalation_central": (replace(FUELEU, escalation=False), "central", 2.0, 0.08, {}, {}),
-    "E4_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {}, {}),
-    # RQ1
-    "E2_high": (FUELEU, "high", 2.0, 0.08, {}, {}),
-    "E2_low": (FUELEU, "low", 2.0, 0.08, {}, {}),
-    "E3_indexed_central": (INDEXED, "central", 2.0, 0.08, {}, {}),
-    "E3_indexed_high": (INDEXED, "high", 2.0, 0.08, {}, {}),
-    # RQ2 robustness
-    "E4_cumulative_high": (CUMULATIVE, "high", 2.0, 0.08, {}, {}),
-    "P_persist_central": (FUELEU, "central", 2.0, 0.08, {"access_persistent": True}, {}),
-    "P_persist_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"access_persistent": True}, {}),
-    # RQ3 (secondary)
-    "E5_transferable_central": (TRANSFERABLE, "central", 2.0, 0.08, {}, {}),
-    # RQ1 robustness requested by referees
-    "S_efuelcap_central": (FUELEU, "central", 2.0, 0.08, {}, {"efuel_K": "cap400"}),
-    "S_capfast_central": (FUELEU, "central", 2.0, 0.08, {"b_max": "reach2045"}, {}),
-    "S_capslow_central": (FUELEU, "central", 2.0, 0.08, {"b_max": "reach2055"}, {}),
-    "S_rfnbo_central": (FUELEU, "central", 2.0, 0.08, {"rfnbo": True}, {}),
-    "E6_bio1x_central": (FUELEU, "central", 1.0, 0.08, {}, {}),
-    "E6_bio3x_central": (FUELEU, "central", 3.0, 0.08, {}, {}),
-    "E6_r5_central": (FUELEU, "central", 2.0, 0.05, {}, {}),
-    # Round-2 referee checks: escalation trio under the fixed non-pooling share (referee 2, R2)
-    "P_persist_noescalation_central": (replace(FUELEU, escalation=False), "central", 2.0, 0.08,
-                                       {"access_persistent": True}, {}),
-    # numerics and selection (referee 1, #2-3): smoothing halved and doubled, cost classes doubled
-    "N_smooth05_central": (FUELEU, "central", 2.0, 0.08, {"numerics": {"logit": 0.5}}, {}),
-    "N_smooth05_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"numerics": {"logit": 0.5}}, {}),
-    "N_smooth2_central": (FUELEU, "central", 2.0, 0.08, {"numerics": {"logit": 2.0}}, {}),
-    "N_classes10_central": (FUELEU, "central", 2.0, 0.08, {"numerics": {"classes": 10}}, {}),
-    "N_classes10_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"numerics": {"classes": 10}}, {}),
-    # calibration range for the penalty-paying share (referee 1, #6): 2% and 5% instead of 3.5%
-    "C_pay2_central": (FUELEU, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[2]}, {}),
-    "C_pay2_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[2]}, {}),
-    "C_pay4_central": (FUELEU, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[4]}, {}),
-    "C_pay4_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[4]}, {}),
+    # Escalation (RQ2)
+    "base_central": Experiment(),
+    "noescalation_central": Experiment(rules=NO_ESCALATION),
+    "cumulative_central": Experiment(rules=CUMULATIVE),
+    "cumulative_high": Experiment(rules=CUMULATIVE, efuel="high"),
+    "fixedaccess_base_central": Experiment(market={"access_persistent": True}),
+    "fixedaccess_noescalation_central": Experiment(rules=NO_ESCALATION, market={"access_persistent": True}),
+    "fixedaccess_cumulative_central": Experiment(rules=CUMULATIVE, market={"access_persistent": True}),
+    # Penalty and e-fuel cost (RQ1)
+    "base_low": Experiment(efuel="low"),
+    "base_high": Experiment(efuel="high"),
+    "indexed_central": Experiment(rules=INDEXED),
+    "indexed_high": Experiment(rules=INDEXED, efuel="high"),
+    # Supply and capability (RQ1)
+    "efuelcap_central": Experiment(efuel_capacity_PJ=400.0),
+    "capslow_central": Experiment(capability_year=2055),
+    "capfast_central": Experiment(capability_year=2045),
+    "rfnbo_central": Experiment(rfnbo_subtarget=True),
+    "bio1x_central": Experiment(bio_growth=1.0),
+    "bio3x_central": Experiment(bio_growth=3.0),
+    # Other
+    "discount5_central": Experiment(discount=0.05),
+    "transferable_central": Experiment(rules=TRANSFERABLE_BANK),
+    # Calibration range for the penalty-paying share
+    "pay2_base_central": Experiment(market={"access_loss": ACCESS_LOSS_PAY2}),
+    "pay2_cumulative_central": Experiment(rules=CUMULATIVE, market={"access_loss": ACCESS_LOSS_PAY2}),
+    "pay4_base_central": Experiment(market={"access_loss": ACCESS_LOSS_PAY4}),
+    "pay4_cumulative_central": Experiment(rules=CUMULATIVE, market={"access_loss": ACCESS_LOSS_PAY4}),
+    # Numerical checks
+    "smooth05_base_central": Experiment(numerics={"logit_scale": 0.5}),
+    "smooth05_cumulative_central": Experiment(rules=CUMULATIVE, numerics={"logit_scale": 0.5}),
+    "smooth2_base_central": Experiment(numerics={"logit_scale": 2.0}),
+    "classes7_base_central": Experiment(numerics={"n_classes": 7}),
+    "classes7_cumulative_central": Experiment(rules=CUMULATIVE, numerics={"n_classes": 7}),
 }
 
 
-def build(name):
-    rules, scen, growth, r, mk_kw, rn_kw = EXPERIMENTS[name]
-    rn = dict(rn_kw)
-    if rn.get("efuel_K") == "cap400":
-        rn["efuel_K"] = efuel_capacity(400.0)
-    renew = renewable_market(scen, growth, **rn)
-    mk = dict(mk_kw)
-    num = mk.pop("numerics", {})
-    if "logit" in num:                       # scale both smoothing parameters
-        M.LOGIT_B, M.LOGIT_BANK = 0.02 * num["logit"], 0.05 * num["logit"]
-    if "classes" in num:
-        M.N_CLASSES = num["classes"]
-        M.QUANTILES = (np.arange(M.N_CLASSES) + 0.5) / M.N_CLASSES
-    if "b_max" in mk:
-        mk["b_max"] = b_max_path(int(mk["b_max"][-4:]))
-    if mk.pop("rfnbo", False):           # 2% RFNBO from 2034 (Art. 5(3)), bought at the e-fuel premium
-        floor = np.where(YEARS >= 2034, 0.02 * R_EFUEL / R_BIO, 0.0)
+def code_fingerprint():
+    """SHA-256 (first 12 characters) of the source code that produces these results."""
+    h = hashlib.sha256()
+    for name in ("params", "renewables", "ship_dp", "market"):
+        h.update((ROOT / "src" / "model" / f"{name}.py").read_bytes())
+    h.update(Path(__file__).resolve().read_bytes())
+    return h.hexdigest()[:12]
+
+
+def build(exp: Experiment):
+    M.set_numerics(**exp.numerics)
+    k = None if exp.efuel_capacity_PJ is None else efuel_capacity(exp.efuel_capacity_PJ)
+    renew = renewable_market(exp.efuel, exp.bio_growth, efuel_K=k)
+    mk = dict(exp.market, beta=1 / (1 + exp.discount), b_max=b_max_path(exp.capability_year))
+    if exp.rfnbo_subtarget:
         prem = renew.cap_mult * C_BIO
         prem = np.where(np.isfinite(prem), prem, prem[np.isfinite(prem)][0])
-        mk.update(rfnbo_floor=floor, rfnbo_premium=prem)
-    return rules, renew, Market(beta=1 / (1 + r), **mk)
+        mk.update(rfnbo_floor=np.where(YEARS >= 2034, 0.02 * R_EFUEL / R_BIO, 0.0), rfnbo_premium=prem)
+    return renew, Market(**mk)
 
 
-def start_values(renew, name=None):
-    """Warm start: the calibrated 2025-2039 prices, then a guess near the e-fuel ceiling."""
-    p0 = np.full(len(YEARS), 420.0)
-    m0 = np.minimum(np.where(YEARS >= 2040, 2.0, 1.0), renew.cap_mult)
-    f = PROC / "equilibrium_fleet_2039_v1.csv"
-    if f.exists():
-        old = pd.read_csv(f).price.to_numpy()
-        p0[:len(old)] = old
-    ck = OUT / f"checkpoint_{name}.csv"
-    if name and ck.exists() and not (OUT / f"eq2050_{name}.csv").exists():   # resume an interrupted run
+def start_values(name, renew):
+    ck = CHECKPOINTS / f"{name}.csv"
+    if ck.exists():
         d = pd.read_csv(ck)
-        return d.price.to_numpy(), np.minimum(d.ren_mult.to_numpy(), renew.cap_mult)
-    prev = OUT / "eq2050_E2_central.csv"
-    if prev.exists():                                   # later experiments start from the base case
-        d = pd.read_csv(prev)
-        p0, m0 = d.price.to_numpy(), np.minimum(d.ren_mult.to_numpy(), renew.cap_mult)
-    return p0, m0
+        return d.price.to_numpy(), np.minimum(d.ren_mult.to_numpy(), renew.cap_mult), 0.15
+    base = OUT / "fleet_base_central.csv"
+    if name != "base_central" and base.exists():
+        d = pd.read_csv(base)
+        return d.price.to_numpy(), np.minimum(d.ren_mult.to_numpy(), renew.cap_mult), 0.25
+    p0 = np.where(YEARS < 2030, 208.0, np.where(YEARS < 2040, 220.0, 420.0))
+    m0 = np.minimum(np.where(YEARS < 2040, 1.0, 1.5), renew.cap_mult)
+    return p0, m0, 0.5
 
 
-def summarise(name, eq, rules, renew, beta):
-    f = eq.fleet.reset_index()
-    rep = f.year <= REPORT_END
-    disc = beta ** (f.year - 2025)
-    cost_cols = ["cost_bio", "cost_ets", "cost_fee", "cost_pool_net", "cost_penalty", "cost_bank_credit"]
-    pv = (f[cost_cols].sum(1) * disc)[rep].sum() / 1e9
-    y40 = rep & (f.year >= 2040)
-    pay = f.share_pay.where(f.share_pay > 0)
-    return {"experiment": name, "converged": eq.converged, "iterations": eq.iterations,
-            "efuel": renew.scenario, "bio_growth": renew.growth,
-            "price_2025": f.price[0], "share_in_pool_2025": f.share_in_pool[0], "share_borrow_2025": f.share_borrow[0],
-            "price_2026": f.price[1],
-            "price_2035": f.price[f.year == 2035].item(), "price_2040": f.price[f.year == 2040].item(),
-            "price_2045": f.price[f.year == 2045].item(), "price_2050": f.price[f.year == 2050].item(),
-            "gap_Mt_2040_50": f.gap_t[y40].sum() / 1e6,
-            "gap_share_2040_50": f.gap_t[y40].sum() / (f.gap_t[y40].sum() + f.bio_abate_t[y40].sum()),
-            "share_pay_2045": f.share_pay[f.year == 2045].item(),
-            "repeat_payers_share_2040_50": (f.payer_repeat[y40].sum() / (f.share_pay[y40] * f.ships[y40]).sum())
-            if (f.share_pay[y40] > 0).any() else 0.0,
-            "mean_multiplier_paid_2040_50": (f.escal_paid[y40].sum() / (f.share_pay[y40] * f.ships[y40]).sum())
-            if (f.share_pay[y40] > 0).any() else np.nan,
-            "bank_2039_Mt": f.fleet_bank_t[f.year == 2039].item() / 1e6,
-            "pv_cost_2025_50_bn": pv}
+def summarise(name, eq, exp, beta):
+    f = eq.fleet
+    y = f.index.to_numpy()
+    rep = y <= REPORT_END
+    post = rep & (y >= 2040)
+    clear = post & ((y < 2043) | (y > 2047))
+    req = lambda m: f.gap_t[m].sum() + f.bio_abate_t[m].sum()
+    payers = (f.share_pay * f.ships)[post].sum()
+    costs = f[["cost_bio", "cost_ets", "cost_fee", "cost_pool_net", "cost_penalty", "cost_bank_credit"]].sum(1)
+    out = {"experiment": name, "code_version": code_fingerprint(),
+           "converged": eq.converged, "iterations": eq.iterations,
+           "max_pool_gap_2040_50": float(np.abs(f.gap[post]).max()),
+           "max_pool_gap_outside_2043_47": float(np.abs(f.gap[rep & ((y < 2043) | (y > 2047))]).max()),
+           "efuel": exp.efuel, "bio_growth": exp.bio_growth, "discount": exp.discount,
+           "price_2025": f.price.loc[2025], "share_in_pool_2025": f.share_in_pool.loc[2025],
+           "share_pay_2025": f.share_pay.loc[2025], "share_borrow_2025": f.share_borrow.loc[2025]}
+    for yr in (2030, 2035, 2040, 2045, 2050):
+        out[f"price_{yr}"] = f.price.loc[yr]
+    out.update({
+        "gap_Mt_2040_50": f.gap_t[post].sum() / 1e6,
+        "gap_share_2040_50": f.gap_t[post].sum() / req(post),
+        "gap_Mt_excl_2043_47": f.gap_t[clear].sum() / 1e6,
+        "gap_share_excl_2043_47": f.gap_t[clear].sum() / req(clear),
+        "share_pay_2045": f.share_pay.loc[2045],
+        "repeat_payer_share_2040_50": f.payer_repeat[post].sum() / payers if payers > 0 else 0.0,
+        "mean_multiplier_paid_2040_50": f.escal_paid[post].sum() / payers if payers > 0 else np.nan,
+        "bank_2039_Mt": f.fleet_bank_t.loc[2039] / 1e6,
+        "bank_2044_Mt": f.fleet_bank_t.loc[2044] / 1e6,
+        "pv_cost_2025_50_bn": float((costs * beta ** (y - 2025))[rep].sum() / 1e9),
+        "pv_penalties_2025_50_bn": float((f.cost_penalty * beta ** (y - 2025))[rep].sum() / 1e9),
+    })
+    return out
 
 
 def run(name):
-    if (OUT / f"eq2050_{name}.csv").exists():
-        print(f"{name}: done, skipped", flush=True)
+    if (OUT / f"summary_{name}.csv").exists():
+        print(f"{name}: already done", flush=True)
         return
-    rules, renew, mk = build(name)
-    p0, m0 = start_values(renew, name)
-    resumed = (OUT / f"checkpoint_{name}.csv").exists() and not (OUT / f"eq2050_{name}.csv").exists()
-    eq = solve_equilibrium(market=mk, rules=rules, p0=p0, m0=m0, renew=renew, max_iter=30,
-                           step=0.15 if resumed else 0.5,
-                           checkpoint=OUT / f"checkpoint_{name}.csv")
-    OUT.mkdir(exist_ok=True)
-    eq.fleet.to_csv(OUT / f"eq2050_{name}.csv")
-    row = summarise(name, eq, rules, renew, mk.beta)
-    pd.DataFrame([row]).to_csv(OUT / f"summary_{name}.csv", index=False)   # one file per run: no clashes in git
-    summ = OUT / "eq2050_summary.csv"
-    rows = pd.read_csv(summ).to_dict("records") if summ.exists() else []
-    rows = [x for x in rows if x["experiment"] != name] + [row]
-    pd.DataFrame(rows).to_csv(summ, index=False)
+    exp = EXPERIMENTS[name]
+    renew, mk = build(exp)
+    p0, m0, step = start_values(name, renew)
+    CHECKPOINTS.mkdir(parents=True, exist_ok=True)
+    print(f"{name}: code {code_fingerprint()}", flush=True)
+    eq = M.solve_equilibrium(market=mk, rules=exp.rules, p0=p0, m0=m0, renew=renew, max_iter=30, step=step,
+                             checkpoint=CHECKPOINTS / f"{name}.csv")
+    fleet = eq.fleet.copy()
+    fleet.index.name = "year"
+    fleet.to_csv(OUT / f"fleet_{name}.csv")
+    row = summarise(name, eq, exp, mk.beta)
+    pd.DataFrame([row]).to_csv(OUT / f"summary_{name}.csv", index=False)
     print(pd.Series(row).to_string(), flush=True)
 
 
+def collect():
+    rows = [pd.read_csv(OUT / f"summary_{n}.csv") for n in EXPERIMENTS if (OUT / f"summary_{n}.csv").exists()]
+    d = pd.concat(rows, ignore_index=True)
+    d.to_csv(OUT / "summary.csv", index=False)
+    print(d[["experiment", "converged", "gap_Mt_2040_50", "gap_Mt_excl_2043_47", "price_2045"]]
+          .round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] == "--list":
+    args = sys.argv[1:]
+    if not args or args == ["--list"]:
         print("\n".join(EXPERIMENTS))
+    elif args == ["--collect"]:
+        collect()
     else:
-        for n in sys.argv[1:]:
+        for n in args:
             run(n)

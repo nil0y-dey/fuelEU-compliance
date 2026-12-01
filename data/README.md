@@ -11,17 +11,6 @@ Raw files are kept exactly as downloaded. Record every new file here: source, UR
 - **Notes:** header is on row 3 (`pandas.read_excel(..., header=2)`). The 2025 file has sheets "2025 Full ERs" and "2025 Partial ERs". No fuel-type column.
 - **Downloaded:** 29 Nov 2026.
 
-## `raw/india/` — India CCTS obligated entities (counterfactual parameters; Paper 2)
-
-- **Source:** Gazette of India, Extraordinary, Part II, Sec. 3(i), Ministry of Environment, Forest and Climate Change
-- **URL:** https://egazette.gov.in (search "Greenhouse Gases Emission Intensity Target")
-- **Files:**
-  - `GSR_739E_2025-10-08_266804.pdf` — Greenhouse Gases Emission Intensity Target Rules, 2025
-  - `GSR_25E_2026-01-13_269375.pdf` — amendment, 13 Jan 2026
-  - `GSR_794E_2026-09-07_276352.pdf` — amendment, 7 Sep 2026
-- `india_ccts_obligated_entities.csv/.xlsx` — 489 plants extracted by `src/build_india_ccts.py`.
-- **Downloaded:** 29 Nov 2026.
-
 ## `raw/regulation/` — legal texts and rule parameters
 
 | File | Content | Source |
@@ -43,9 +32,6 @@ Check: with GWP 25 (CH4) and 298 (N2O) these factors give well-to-wake intensiti
 | `eua_prices.csv` | EU ETS allowance annual average price 2023–2025 | EEA ETC-CM ETS Report 2025; ICAP |
 | `fuel_prices_2025.csv` | 2025 average B30 and bio-LNG prices, premia and abatement cost; implied VLSFO and LNG | Maersk Mc-Kinney Moller Center (2026) |
 | `fx_rates.csv` | USD/EUR 2025 (implied) | ICAP |
+| `biofuel_premium_points.csv` | Rotterdam B30-over-VLSFO premium points, 2022–2026 (for `src/estimate_bio_volatility.py`) | Argus, ENGINE and others via trade press; one URL per row |
 
 Each row carries its source URL and access date.
-
-**Still to collect:** a direct VLSFO/MGO/LNG price series (2024–2026), the ECB USD/EUR annual
-rate, the 2026 EUA average once the year closes, and the European Commission's FuelEU 2025 report
-when published.

@@ -1,6 +1,8 @@
 # generated data (rebuilt by code)
 data/processed/*
 !data/processed/.gitkeep
+# interrupted runs
+results/.checkpoints/
 # python
 __pycache__/
 *.pyc

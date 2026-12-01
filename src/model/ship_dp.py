@@ -1,14 +1,16 @@
-"""Single-type ship compliance problem under FuelEU (docs/model_spec.md, sections 4-8).
+"""A ship's multi-year FuelEU compliance problem, solved by backward induction.
 
-A ship chooses its biofuel share b before its energy use E is known, then, given its adjusted
-balance, chooses to bank / sell surplus, or to borrow, buy in a pool, or pay the penalty.
-The pool price path is exogenous here; src/model/market.py (later) makes it an equilibrium.
+Each year the ship chooses its renewable share b before its energy use E and its pool access are
+known; it then banks or sells a surplus, or covers a deficit by buying in a pool, borrowing or
+paying the penalty. Prices (pool price, renewable premium) are given; src/model/market.py makes
+them an equilibrium.
 
-Costs are expected discounted EUR; V_t(B, A, n) is the cost-to-go of a ship at the start of year t
-with banked surplus B (t), last year's borrowing A (t) and n consecutive penalised years before t.
+V_t(B, A, n) is the expected discounted cost at the start of year t with banked surplus B (t CO2eq),
+last year's borrowing A (t CO2eq) and n consecutive penalty years before t.
 """
 from dataclasses import dataclass
 import numpy as np
+import pandas as pd
 
 from .params import (YEARS, B_GRID, G_BIO, Market, Rules, ShipType, limits, penalty_per_t)
 
@@ -19,7 +21,7 @@ N_MAX = 10                    # escalation counter cap (multiplier up to 2.0)
 @dataclass
 class Solution:
     V: np.ndarray            # (T+1, nB, nA, nN) cost-to-go
-    b_star: np.ndarray       # (T, nB, nA, nN) optimal biofuel share
+    b_star: np.ndarray       # (T, nB, nA, nN) optimal renewable share
     B_grid: np.ndarray
     A_grid: np.ndarray
 
@@ -27,14 +29,15 @@ class Solution:
 class ShipDP:
     def __init__(self, st: ShipType, market: Market | None = None, rules: Rules | None = None,
                  years=YEARS, nB=30, nA=20, nq=9, logit_b=0.0, logit_bank=0.0):
-        """Optional smoothing (EUR per GJ of the ship's median energy), for the market solver:
-        logit_b: logit over the biofuel grid; logit_bank: binary logit between selling all surplus
-        and banking the best amount. Binary (not over every bank amount) so that many small bank
-        options cannot add up to spurious banking; tests/test_ship_dp.py checks this."""
+        """Logit smoothing scales (EUR per GJ of the ship's median energy): logit_b over the
+        renewable-share grid; logit_bank over selling all surplus versus banking the best amount,
+        and over buying, paying and borrowing. The bank choice is binary, not over every bank
+        amount, so that many small bank options cannot add up to spurious banking
+        (tests/test_ship_dp.py)."""
         self.st, self.mk, self.ru = st, market or Market(), rules or Rules()
         self.lam = logit_b * st.E_median_MJ / 1e3
         self.lam_bank = logit_bank * st.E_median_MJ / 1e3
-        self.theta = st.access_override if st.access_override is not None else market.access_loss
+        self.theta = st.access_override if st.access_override is not None else self.mk.access_loss
         self.h = st.exit_hazard if st.exit_hazard is not None else self.mk.exit_hazard
         self.years = np.asarray(years)
         self.T = len(self.years)
@@ -144,7 +147,7 @@ class ShipDP:
             nn[dfc] = np.where(k == 1, np.minimum(ni[dfc] + 1, N_MAX), kd)
         return best, act, Bn, An, nn
 
-    # hooks overridden by the biofuel-shock model (src/model/bio_shock.py)
+    # price and cost hooks by year (overridable)
     def on_year(self, t):
         pass
 
@@ -159,24 +162,22 @@ class ShipDP:
         return self.st.c_bio * self.mk.ren_mult[t]
 
     def penalty(self, t, g, n):
-        """EUR (real 2025) per t of remaining deficit: Annex IV with escalation, or price-linked.
-        The EUR 2,400 is nominal, so inflation erodes it unless the rules index it."""
-        if self.ru.price_linked_penalty is not None:
-            return self.ru.price_linked_penalty * self.price(t) * np.ones_like(np.asarray(g, float))
+        """EUR (real 2025) per t of remaining deficit: Annex IV with escalation. The EUR 2,400 is
+        nominal, so inflation erodes it unless the rules index it."""
         pen = penalty_per_t(g, np.where(self.ru.escalation, np.minimum(n, N_MAX), 0))
         if not self.ru.penalty_indexed:
             pen = pen / (1 + self.mk.inflation) ** (self.years[t] - 2025)
         return pen
 
     def fixed_costs(self, t, b, E):
-        """Biofuel premium and ETS cost (EUR) for share b and energy E."""
+        """Renewable premium and ETS cost (EUR) for share b and energy E."""
         st, mk = self.st, self.mk
-        bio = self.cbio(t) * b * E / 1e3 + mk.bio_fixed * (b > 0) + mk.rfnbo_premium[t] * mk.rfnbo_floor[t] * E / 1e3
+        bio = self.cbio(t) * b * E / 1e3 + mk.rfnbo_premium[t] * mk.rfnbo_floor[t] * E / 1e3
         ets = mk.ets_price[t] * mk.ets_share[t] * (1 - b) * st.ttw_co2 * E / 1e6
         return bio + ets
 
     def q_values(self, t, V_next, B, A, n):
-        """Expected cost of each biofuel share, before E is known. Shape (..., len(B_GRID))."""
+        """Expected cost of each renewable share, before E is known. Shape (..., len(B_GRID))."""
         B, A, n = (np.asarray(v, float)[..., None] for v in (B, A, n))
         out = []
         for b in B_GRID:
@@ -254,7 +255,7 @@ class ShipDP:
             bought = np.where(act == BUY, -acb, 0.0)
             p, phi = self.price(t), self.mk.phi
             pen = self.penalty(t, g, n)
-            bio = self.cbio(t) * b * E / 1e3
+            bio = self.cbio(t) * b * E / 1e3 + self.mk.rfnbo_premium[t] * self.mk.rfnbo_floor[t] * E / 1e3
             ets = self.mk.ets_price[t] * self.mk.ets_share[t] * (1 - b) * self.st.ttw_co2 * E / 1e6
             in_pool = (sold > 1e-9) | (act == BUY)
             paid_pen = np.where(act == PAY, pen * np.maximum(-acb, 0), 0.0)
@@ -285,7 +286,6 @@ class ShipDP:
                 credit = p * Bn
             rows[-1]["cost_bank_credit"] = -credit.mean()
             B, A, n = np.where(stay, Bn, 0.0), np.where(stay, An, 0.0), np.where(stay, nn, 0.0)
-        import pandas as pd
         return pd.DataFrame(rows)
 
 
