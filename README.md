@@ -27,6 +27,7 @@ python src/data_process.py          # MRV ship-year panel + FuelEU pseudo-balanc
 python src/calibrate_shocks.py      # shock parameters for the model (needs the step above)
 python -m pytest -q tests           # rule checks for the ship model
 python -m src.experiments.go_no_go  # single-ship model, structure check (about 1 min)
+python -m src.model.storage_market  # stochastic banking equilibrium, rule comparison (about 2 min)
 python -m src.model.market          # pool market equilibrium, 14 types (about 12 min)
 python src/build_india_ccts.py      # needs pdftotext (poppler-utils)
 ```
