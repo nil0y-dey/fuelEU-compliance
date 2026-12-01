@@ -80,7 +80,7 @@ def test_no_banking_at_flat_prices(smooth):
     """At a flat pool price, banking loses value (discounting + exit risk): ships must not bank.
     Guards against smoothing creating spurious banking."""
     st = ShipType("lng_like", 1, 4e8, 80.0, 0.48, exit_hazard=0.15)
-    mk = Market(pool_price=np.full(len(YEARS), 150.0))
+    mk = Market(pool_price=np.full(len(YEARS), 150.0), access_loss=0.0)   # with no access, banking is the only use of surplus
     dp = ShipDP(st, mk, nB=18, nA=10, nq=7, logit_b=0.02, logit_bank=smooth)
     sim = dp.simulate(dp.solve(), n_ships=1000).set_index("year")
     banked_share = sim.mean_bank_t / (sim.mean_bank_t + sim.sold_t)
