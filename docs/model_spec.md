@@ -313,3 +313,88 @@ ship-bound rule then costs.
 (2) general equilibrium with the shock (price responds to banking: p_t(z) cleared by approximate
 aggregation over simulated paths), since partial equilibrium overstates banking (max banks of
 40–100 Mt are not credible).
+
+## 17. Shock volatility and general equilibrium with the shock (30 Nov 2026)
+
+**Volatility estimate** (`src/estimate_bio_volatility.py`, data `data/raw/market/biofuel_premium_points.csv`).
+Rotterdam B30-over-VLSFO premium, yearly means of public points: 2022 $131, 2023 $186, 2024 $211,
+2025 $311, 2026 $159. Year-on-year log changes +0.35, +0.13, +0.39, −0.67; sd 0.49 (n = 4) ⇒
+stationary sigma 0.42 (rho 0.3) to 0.55 (rho 0.6). Rough: few points on mixed bases. Working value
+sigma = 0.45 (bounds 0.30, 0.55). A weekly series (ENGINE Biofuel Bunker Snapshot, 2023+) would
+sharpen it.
+
+**General equilibrium with the shock** (`src/model/shock_market.py`). Price function p_t(z); fleet
+simulated on 16 common shock paths; each (year, state) cell cleared by price adjustment.
+
+| sigma 0.45 | converged | PV real cost | mean fleet bank | p95 fleet bank | 2030 price low/mid/high |
+|---|---|---|---|---|---|
+| R5 FuelEU | nearly (max gap 9% after 12 iterations) | EUR 18.7 bn (sd 3.7) | 9.4 Mt | 51 Mt | 75 / 153 / 413 |
+| R0 flexible | no (a cell stays at 100% gap) | — | — | — | — |
+
+Prices respond to banking (the low-state price rises from 52 to 75, the mid-state price falls), but
+banks remain very large. **Diagnosis: the model has no aggregate biofuel supply limit.** In a
+cheap-biofuel year every ship can blend B30 at the same unit cost, so the fleet can over-comply
+without bound and bank it. In reality, more marine demand for biofuel raises its price. With
+transferable banking (R0) this makes banking so attractive that some cells have no sellers at any
+price, so the solver cannot clear them.
+
+**Next model step:** an upward-sloping biofuel supply curve, c_bio = c0 · m_z · (Q_t / Q_ref)^(1/ε),
+where Q_t is the fleet's biofuel use in year t and ε a supply elasticity (literature range; e.g.
+1–3). This closes the biofuel market alongside the pool, limits over-blending and banking, and
+should also let R0 converge. Until then, the shock results are directional only: banking matters
+under volatile biofuel prices and the ship-bound rule forfeits some of its value, but the size is
+not yet credible.
+
+## 18. Biofuel supply curve and the stochastic banking equilibrium (30 Nov 2026)
+
+**Step 1, supply curve in the ship-level equilibrium** (`src/model/shock_market.py`). Biofuel
+premium c_i · m_z · μ_t(z), μ = (Q / Q_ref_t)^(1/ε), Q_ref_t = fleet biofuel use in the calibrated
+deterministic equilibrium. Iterating μ directly on demand is a cobweb and diverged (μ fell to 0.02);
+tatonnement on log biofuel excess demand (24 paths × 50 ships) did not converge either: after 7
+iterations the largest pool gap was still 0.7 and the largest biofuel gap 1.4 (log units).
+**Reason:** with banking, the market price depends on the fleet's aggregate bank, as in any storage
+market. A price function of year and shock state only, p_t(z), cannot clear the market along shock
+histories with very different banks. This is a structural limit of the approximation, not a tuning
+problem. The module is kept for the record; its results are not used.
+
+**Step 2, competitive-storage model** (`src/model/storage_market.py`). The aggregate bank becomes a
+state variable. With price-taking ships, the competitive equilibrium is the planner's solution
+(Williams & Wright 1991; Deaton & Laroque 1992; for permits Rubin 1996, Schennach 2000), solved by
+DP on (bank, shock state) by year. Inputs from the ship-level model: the yearly requirement met by
+biofuel (bio_abate_t), the marginal premium at that point (so the calibrated price path is
+reproduced without the shock: exact from 2027; 2025–26 differ by €13/t because unpooled ships
+borrow), the exit hazard as bank loss, and the pooled share (only unpooled ships may borrow under
+FuelEU). Blend cap B30 for the whole fleet. Penalty as backstop (never binds).
+
+Rules: **R5** FuelEU (bank lost at h = 0.09 per year, the lowest group exit hazard, the value most
+favourable to FuelEU; borrowing only outside pools, ×1.1, not consecutive); **R5T** FuelEU with a
+transferable, company-level bank (no loss); **R0** fully flexible (also free borrowing for all).
+
+Results (`results/storage_summary.csv`, `results/storage_rule_gains.csv`). Cost = PV 2025–39 of the
+biofuel resource cost net of the ETS saving, minus the end bank's value; base R5 ≈ €6.4 bn at
+sigma 0.45.
+
+| case (rho 0.6, h 0.09) | gain R5T vs R5 | gain R0 vs R5 | price sd (log) R5 → R5T | mean bank R5 / R5T |
+|---|---|---|---|---|
+| sigma 0 (any ε) | €0.00 bn | €0.14–0.19 bn (free borrowing only) | 0 | 0 / ~0 |
+| sigma 0.30, ε 2 | €0.22 bn | €0.42 bn | 0.36 → 0.28 | 1.3 / 5.0 Mt |
+| **sigma 0.45, ε 2 (base)** | **€0.61 bn (9.6%)** | **€0.83 bn (13%)** | **0.49 → 0.39** | **4.2 / 10.9 Mt** |
+| sigma 0.55, ε 2 | €0.94 bn | €1.17 bn | 0.58 → 0.47 | 6.6 / 17.2 Mt |
+| sigma 0.45, ε 1 / ε 4 | €0.30 / 1.16 bn | €0.50 / 1.39 bn | | |
+| sigma 0.42, rho 0.3, ε 2 | €0.64 bn | €0.85 bn | 0.40 → 0.32 | 4.1 / 9.2 Mt |
+| sigma 0.45, ε 2, h 0.15 | €0.77 bn | €0.99 bn | | |
+
+**Findings.** (1) Under volatile biofuel prices the bank's ship-bound nature is the costly rule:
+making it transferable recovers about three quarters of the value of full flexibility. The
+borrowing cap and the ×1.1 surcharge matter little (R0 − R5T ≈ €0.2 bn, mostly the deterministic
+value of a free rolling loan). (2) Transferable banking cuts compliance-price volatility by about a
+fifth. (3) Sizes: about a quarter of the value of pooling (€2.7 bn, spec 15), and much smaller
+than the partial-equilibrium estimate (R0 vs R5 €2.9 bn at sigma 0.45, spec 16; about 70% smaller), because a rising supply
+curve and price responses absorb much of the shock. (4) The result scales with ε and sigma; ε is
+the least certain input (US biodiesel evidence: about 8 at low output, 1.5 near capacity; Irwin
+2013, farmdoc daily). (5) Banks are large in low-price states (p95 of the yearly maximum 44–75 Mt at
+the base case); no penalty is paid.
+
+**Limits.** Aggregate model: ship heterogeneity enters only through the calibrated requirement and
+price; the bank loss rate is one number; the pool fee and intermediation are left out (they do not
+change across these rules).
