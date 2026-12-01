@@ -1,0 +1,11 @@
+period,year,b30_premium_usd_per_t,basis,source,url,accessed,note
+2022-03 (H1 March avg),2022,131,B30 Rotterdam vs VLSFO,Argus via Ship & Bunker,https://shipandbunker.com/news/emea/372215-b30-biofuel-blend-at-23-premium-to-rotterdam-vlsfo-report,2026-11-30,half-month average
+2023-12 (week),2023,186,B30-VLSFO HBE Rotterdam vs VLSFO,ENGINE via mfame.guru,https://mfame.guru/biofuel-bunker-snapshot-bio-premiums-widen-in-rotterdam/,2026-11-30,weekly snapshot
+2024-11 (week),2024,186,B30-VLSFO HBE Rotterdam vs VLSFO,ENGINE,https://www.engine.online/news/biofuel-bunker-snapshot-dutch-biofuel-rebates-for-b30-surpass-USD100-mt-638c,2026-11-30,weekly snapshot
+2024-11 (week),2024,236,B30-VLSFO HBE Rotterdam vs VLSFO,ENGINE,https://www.engine.online/news/biofuel-bunker-snapshot-rotterdams-b30-vlsfo-price-steady-despite-pricier-bio-component-69f6,2026-11-30,weekly snapshot
+2025 (annual avg),2025,311,B30 Rotterdam vs VLSFO,Maersk Mc-Kinney Moller Center (2026),https://www.zerocarbonshipping.com/news/countdown-what-did-we-learn-from-the-first-year-of-fueleu,2026-11-30,annual average (also in fuel_prices_2025.csv)
+2026-09 (week),2026,170,B30-VLSFO (POMEME) Rotterdam vs VLSFO,ENGINE,https://www.engine.online/news/biofuel-bunker-snapshot-rotterdams-b30-vlsfo-at-steep-discount-to-antwerps-blend-81dc,2026-11-30,weekly snapshot
+2026-10 (week),2026,174,B30-VLSFO (POMEME) Rotterdam vs VLSFO,ENGINE via IndexBox,https://www.indexbox.io/blog/rotterdam-biofuel-bunker-premiums-narrow-as-feedstock-costs-rise/,2026-11-30,weekly snapshot
+2026-11 (week),2026,139,B30-VLSFO (POMEME) Rotterdam vs VLSFO,ENGINE,https://www.engine.online/news/biofuel-bunker-snapshot-rotterdams-b30-vlsfo-price-jumps-as-singapores-slides-8411,2026-11-30,weekly snapshot (40 the week before)
+2026-11 (week),2026,194,B30-VLSFO (POMEME) Rotterdam vs VLSFO,ENGINE,https://www.engine.online/news/biofuel-bunker-snapshot-b30-premiums-widen-as-conventional-bunker-prices-drop-8462,2026-11-30,weekly snapshot
+2026-11 (week),2026,118,B30-VLSFO (POMEME) Rotterdam vs VLSFO,ENGINE via IndexBox,https://www.indexbox.io/blog/rotterdam-bio-bunker-premiums-narrow-as-feedstock-costs-slide/,2026-11-30,weekly snapshot
