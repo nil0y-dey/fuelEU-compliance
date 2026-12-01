@@ -398,3 +398,25 @@ the base case); no penalty is paid.
 **Limits.** Aggregate model: ship heterogeneity enters only through the calibrated requirement and
 price; the bank loss rate is one number; the pool fee and intermediation are left out (they do not
 change across these rules).
+
+
+## 19. Extension to 2050 and the referee round (30 Nov – 1 Dec 2026)
+
+The research design is now fixed in `docs/analysis_plan.md` (with its change log); this section only
+lists what changed in the model.
+
+- Horizon 2025–2050 with run-out years to 2055 (`params.YEARS`); real 2025 euros, 8% discount rate.
+- Penalty: exact Annex IV formula per ship (depends on the ship's actual intensity); the nominal
+  €2,400 is eroded by 2% inflation unless `Rules.penalty_indexed`; escalation counted consecutively
+  per ship (current rule), cumulatively (`Rules.cumulative_escalation`) or not at all.
+- Renewables in bio-equivalent units; grid up to 1.17 (all e-fuel); per-ship cap `Market.b_max`
+  (30% to 2034, linear to 1.17 by 2050; `b_max_path` for other years).
+- Renewable market (`src/model/renewables.py`): biofuel supply curve anchored on
+  `data/raw/market/bio_supply_anchor.csv`, growth after 2035, e-fuel at scenario cost from 2035,
+  optionally capacity-limited; RFNBO subtarget option. Solved jointly with the pool price.
+- Frictions: yearly probability 0.075 of having no market access (`Market.access_loss`), pool fee
+  €100; calibrated to 2025 (price €207, 91.6% pooled, 3.5% paying, 1.5% borrowing). Variant: a fixed
+  7.5% of ships never pool (`Market.access_persistent`).
+- Smoothing: logit on renewable share (0.02), bank vs sell and buy/pay/borrow (0.05 €/GJ).
+- Solver: tatonnement with adaptive steps, checkpoints, outcome-based stop (plan change log).
+- Experiments: `src/experiments/run_2050.py`.
