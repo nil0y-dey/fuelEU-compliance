@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from src.model.params import YEARS, REPORT_END, Market, FUELEU, PROC, penalty_per_t, b_max_path, C_BIO
+import src.model.market as M
 from src.model.market import solve_equilibrium
 from src.model.renewables import renewable_market, abatement_cost_per_t, efuel_capacity, R_EFUEL, R_BIO
 
@@ -22,6 +23,10 @@ TRANSFERABLE = replace(FUELEU, exit_loses_bank=False)
 CUMULATIVE = replace(FUELEU, cumulative_escalation=True)
 INDEXED = replace(FUELEU, penalty_indexed=True)   # constant real value; an energy-cost index is the same here,
                                                   # because fuel prices are flat in real terms in all scenarios
+
+# yearly access-loss probability that reproduces a 2025 penalty-paying share of 2.1% / 4.2% (calibrated 1 Dec 2026).
+# 4.2% is the most this mechanism yields: ships without pool access borrow instead (2% cap covers 2025 deficits).
+ACCESS_FOR_PAY = {2: 0.039, 4: 0.108}
 
 # name: (rules, e-fuel scenario, biofuel growth, discount rate, Market overrides, renewable-market overrides)
 EXPERIMENTS = {
@@ -48,6 +53,20 @@ EXPERIMENTS = {
     "E6_bio1x_central": (FUELEU, "central", 1.0, 0.08, {}, {}),
     "E6_bio3x_central": (FUELEU, "central", 3.0, 0.08, {}, {}),
     "E6_r5_central": (FUELEU, "central", 2.0, 0.05, {}, {}),
+    # Round-2 referee checks: escalation trio under the fixed non-pooling share (referee 2, R2)
+    "P_persist_noescalation_central": (replace(FUELEU, escalation=False), "central", 2.0, 0.08,
+                                       {"access_persistent": True}, {}),
+    # numerics and selection (referee 1, #2-3): smoothing halved and doubled, cost classes doubled
+    "N_smooth05_central": (FUELEU, "central", 2.0, 0.08, {"numerics": {"logit": 0.5}}, {}),
+    "N_smooth05_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"numerics": {"logit": 0.5}}, {}),
+    "N_smooth2_central": (FUELEU, "central", 2.0, 0.08, {"numerics": {"logit": 2.0}}, {}),
+    "N_classes10_central": (FUELEU, "central", 2.0, 0.08, {"numerics": {"classes": 10}}, {}),
+    "N_classes10_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"numerics": {"classes": 10}}, {}),
+    # calibration range for the penalty-paying share (referee 1, #6): 2% and 5% instead of 3.5%
+    "C_pay2_central": (FUELEU, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[2]}, {}),
+    "C_pay2_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[2]}, {}),
+    "C_pay4_central": (FUELEU, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[4]}, {}),
+    "C_pay4_cumulative_central": (CUMULATIVE, "central", 2.0, 0.08, {"access_loss": ACCESS_FOR_PAY[4]}, {}),
 }
 
 
@@ -58,6 +77,12 @@ def build(name):
         rn["efuel_K"] = efuel_capacity(400.0)
     renew = renewable_market(scen, growth, **rn)
     mk = dict(mk_kw)
+    num = mk.pop("numerics", {})
+    if "logit" in num:                       # scale both smoothing parameters
+        M.LOGIT_B, M.LOGIT_BANK = 0.02 * num["logit"], 0.05 * num["logit"]
+    if "classes" in num:
+        M.N_CLASSES = num["classes"]
+        M.QUANTILES = (np.arange(M.N_CLASSES) + 0.5) / M.N_CLASSES
     if "b_max" in mk:
         mk["b_max"] = b_max_path(int(mk["b_max"][-4:]))
     if mk.pop("rfnbo", False):           # 2% RFNBO from 2034 (Art. 5(3)), bought at the e-fuel premium
@@ -125,6 +150,7 @@ def run(name):
     OUT.mkdir(exist_ok=True)
     eq.fleet.to_csv(OUT / f"eq2050_{name}.csv")
     row = summarise(name, eq, rules, renew, mk.beta)
+    pd.DataFrame([row]).to_csv(OUT / f"summary_{name}.csv", index=False)   # one file per run: no clashes in git
     summ = OUT / "eq2050_summary.csv"
     rows = pd.read_csv(summ).to_dict("records") if summ.exists() else []
     rows = [x for x in rows if x["experiment"] != name] + [row]
