@@ -20,8 +20,11 @@ Science and Technology, Bangladesh (ORCID 0009-0002-8781-9408).
 | `src/estimate_bio_volatility.py` | Volatility of the biofuel premium (layer 2) |
 | `src/model/` | Ship problem (`ship_dp.py`), parameters (`params.py`), renewable-fuel supply (`renewables.py`), market equilibrium (`market.py`), fleet storage layer (`storage_market.py`, `bio_shock.py`) |
 | `src/experiments/run_2050.py` | The layer-1 experiments |
+| `src/experiments/mc_check.py` | The fleet simulated with 10 random seeds at the equilibrium prices |
 | `tests/` | Checks of the FuelEU rules in the ship model and of the storage layer |
+| `notebooks/results.ipynb` | Every table, figure and number of the paper, computed from `results/` |
 | `results/` | One `fleet_<experiment>.csv` (outcomes by year) and `summary_<experiment>.csv` per experiment; `summary.csv`; storage-layer and Monte Carlo results; `logs/`, the console output of each run (iterations and market-clearing gaps) |
+| `results/figures/` | The figures of the paper (PDF), written by the notebook |
 
 ## Reproduce
 
@@ -35,8 +38,10 @@ python -m pytest -q tests                         # rule checks
 python -m src.experiments.run_2050 --list         # experiment names
 python -m src.experiments.run_2050 base_central   # one experiment; base_central first
 python -m src.experiments.run_2050 --collect      # results/summary.csv
+python -m src.experiments.mc_check base_central cumulative_central   # results/mc_check.csv
 python -m src.model.storage_market                # layer 2 (needs base_central)
 python src/estimate_bio_volatility.py             # premium volatility
+jupyter nbconvert --to notebook --execute --inplace notebooks/results.ipynb   # tables and figures
 ```
 
 An experiment takes 1–2 hours on 2 CPUs and resumes from `results/.checkpoints/` if
