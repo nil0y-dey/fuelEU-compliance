@@ -6,12 +6,16 @@ banking Rubin 1996, Schennach 2000). With price-taking ships and no other market
 competitive equilibrium solves a planner's problem, minimum expected discounted compliance cost,
 which is solved here by dynamic programming over the aggregate bank and the shock state.
 
-Inputs from the layer-1 base equilibrium (results/fleet_base_central.csv), 2025-2044:
+Inputs from the layer-1 base equilibrium (results/fleet_base_central.csv), 2025-2055:
   - R_t, the abatement met by renewables (bio_abate_t);
   - the marginal renewable premium there, c_t = R_BIO p_t + s_t (EUR/GJ, s_t the ETS saving per
     GJ), so that without a shock the layer-1 pool price path p_t is reproduced (`check_deterministic`);
-  - the per-ship renewable cap and the central e-fuel premium, which caps the renewable premium.
-The bank carried into 2045 is valued at the layer-1 2045 price.
+  - the per-ship renewable cap and the central e-fuel premium, which caps the renewable premium;
+  - the penalty: the real penalty of a fuel-oil ship, or the layer-1 price where that is higher
+    (Annex IV divides by the ship's actual intensity, so a partly compliant ship's penalty per
+    tonne is higher than a fuel-oil ship's).
+As in layer 1, the bank left at the end of 2055 is valued at the 2055 price, and results are
+reported for the whole horizon.
 
 Renewable premium per GJ: min(c_t m_z (A / R_t)^(1/eps), e_t), with m_z the common shock
 (bio_shock.BioShock), eps the supply elasticity and e_t the e-fuel premium. Abatement beyond the
@@ -38,7 +42,7 @@ from .params import ROOT, YEARS, C_BIO, TTW_CO2_FOSSIL, Market, b_max_path, limi
 from .renewables import efuel_mult
 
 RESULTS = ROOT / "results"
-END = 2044                  # last year in the layer; the bank entering END + 1 is valued at p_{END+1}
+END = int(YEARS[-1])        # last year; the bank left after it is valued at that year's price
 POOL_SHARE = 0.92           # share of ships in pools (2025), who cannot borrow
 
 
@@ -49,11 +53,11 @@ class Inputs:
     c: np.ndarray          # EUR/GJ marginal renewable premium at the reference point
     s: np.ndarray          # EUR/GJ ETS saving per GJ of renewable fuel
     e: np.ndarray          # EUR/GJ e-fuel premium per bio-equivalent GJ (ceiling on the premium)
-    pen: np.ndarray        # EUR/t real penalty for a fuel-oil ship without escalation
+    pen: np.ndarray        # EUR/t penalty: real penalty of a fuel-oil ship, at least the layer-1 price
     cap: np.ndarray        # t CO2eq borrowing limit, 2% of G_t E_t
     a_max: np.ndarray      # t CO2eq abatement at the per-ship renewable cap
     p_ref: np.ndarray      # EUR/t layer-1 pool price
-    p_end: float           # EUR/t layer-1 pool price in END + 1
+    p_end: float           # EUR/t layer-1 pool price in END
     beta: float
 
 
@@ -70,9 +74,9 @@ def inputs(path=RESULTS / "fleet_base_central.csv") -> Inputs:
     c = p * R_BIO + s
     e = efuel_mult("central")[keep] * C_BIO
     return Inputs(years=yrs, req=d.bio_abate_t.loc[yrs].to_numpy(), c=c, s=s, e=np.maximum(e, c),
-                  pen=float(penalty_per_t(91.5, 0)) / (1 + mk.inflation) ** (yrs - 2025),
+                  pen=np.maximum(float(penalty_per_t(91.5, 0)) / (1 + mk.inflation) ** (yrs - 2025), p),
                   cap=0.02 * limits(yrs) * E * 1e3 / 1e6, a_max=b_max_path()[keep] * E * R_BIO,
-                  p_ref=p, p_end=float(d.price.loc[END + 1]), beta=mk.beta)
+                  p_ref=p, p_end=float(d.price.loc[END]), beta=mk.beta)
 
 
 def fleet_hazard() -> float:
@@ -154,7 +158,7 @@ class Storage:
 
     def solve(self):
         g, T, i = self.grid, self.T, self.i
-        V = np.tile(-g * i.p_end, (3, 1))                                         # (3, nB) at END + 1
+        V = np.tile(-g * i.p_end, (3, 1))                                         # (3, nB) after END
         self.pol = np.zeros((T, 3, len(g)))
         for t in range(T - 1, -1, -1):
             EV = self.P @ V
@@ -203,7 +207,7 @@ class Storage:
             B = self.next_bank(x)
             if t < T - 1:
                 z = (rng.random(n)[:, None] > np.cumsum(self.P, 1)[z]).sum(1)
-        credit = i.beta ** T * B * i.p_end                      # bank entering END + 1
+        credit = i.beta ** T * B * i.p_end                      # bank left after END
         out["pv_res"] = out["res"] @ disc - credit
         out["pv_spend"] = out["spend"] @ disc - credit
         return out
@@ -211,13 +215,14 @@ class Storage:
 
 def summarise(o, rules, sigma, eps, h, rho, years):
     lp = np.log(np.maximum(o["price"], 1.0))
-    t30, t39 = list(years).index(2030), list(years).index(2039)
+    t30, t39, t44 = (list(years).index(y) for y in (2030, 2039, 2044))
     r = {"rules": rules, "sigma": sigma, "rho": rho, "eps": eps, "exit_hazard": h,
          "pv_cost_bn": o["pv_res"].mean() / 1e9, "pv_cost_sd_bn": o["pv_res"].std() / 1e9,
          "pv_cost_p95_bn": np.percentile(o["pv_res"], 95) / 1e9,
          "pv_spend_bn": o["pv_spend"].mean() / 1e9,
          "price_sd_log": lp.std(0).mean(),
          "mean_bank_Mt": o["bank"].mean() / 1e6, "bank_2039_Mt": o["bank"][:, t39].mean() / 1e6,
+         "bank_2044_Mt": o["bank"][:, t44].mean() / 1e6,
          "p95_max_bank_Mt": np.percentile(o["bank"].max(1), 95) / 1e6,
          "mean_borrow_Mt": o["borrow"].mean() / 1e6,
          "penalty_share": o["u"].sum() / (o["u"].sum() + o["a"].sum()),

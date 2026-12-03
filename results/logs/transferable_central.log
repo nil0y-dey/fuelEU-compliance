@@ -1,0 +1,11 @@
+transferable_central: code 38526e508cee
+iter  1  max pool gap 1.000 (2044)  max renewable gap 0.578  price 2025 213, 2030 188, 2040 280, 2045 430, 2050 385
+iter  2  max pool gap 1.000 (2041)  max renewable gap 0.646  price 2025 226, 2030 188, 2040 231, 2045 557, 2050 383
+iter  3  max pool gap 1.000 (2043)  max renewable gap 1.093  price 2025 209, 2030 188, 2040 269, 2045 497, 2050 386
+iter  4  max pool gap 1.000 (2031)  max renewable gap 1.500  price 2025 211, 2030 192, 2040 347, 2045 450, 2050 382
+iter  5  max pool gap 1.000 (2039)  max renewable gap 1.420  price 2025 212, 2030 275, 2040 452, 2045 469, 2050 384
+iter  6  max pool gap 1.000 (2044)  max renewable gap 0.967  price 2025 214, 2030 350, 2040 445, 2045 460, 2050 384
+iter  7  max pool gap 1.000 (2043)  max renewable gap 0.793  price 2025 220, 2030 362, 2040 407, 2045 444, 2050 383
+iter  8  max pool gap 0.976 (2030)  max renewable gap 0.535  price 2025 271, 2030 337, 2040 378, 2045 448, 2050 384
+iter  9  max pool gap 0.995 (2036)  max renewable gap 1.051  price 2025 268, 2030 355, 2040 353, 2045 451, 2050 384
+iter 10  max pool gap 0.932 (2036)  max renewable gap 0.627  price 2025 274, 2030 384, 2040 336, 2045 451, 2050 384

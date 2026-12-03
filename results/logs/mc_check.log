@@ -1,0 +1,25 @@
+{'experiment': 'base_central', 'seed': 1, 'gap_Mt_2040_50': np.float64(47.54817636191121), 'gap_Mt_excl_2043_47': np.float64(23.79919223499928), 'share_pay_2045': np.float64(0.058876615178969256)}
+{'experiment': 'base_central', 'seed': 2, 'gap_Mt_2040_50': np.float64(47.70002185672859), 'gap_Mt_excl_2043_47': np.float64(24.234261635778033), 'share_pay_2045': np.float64(0.05852974157136492)}
+{'experiment': 'base_central', 'seed': 3, 'gap_Mt_2040_50': np.float64(47.05445303940792), 'gap_Mt_excl_2043_47': np.float64(23.748535400667866), 'share_pay_2045': np.float64(0.061116441407990496)}
+{'experiment': 'base_central', 'seed': 4, 'gap_Mt_2040_50': np.float64(46.813976246039175), 'gap_Mt_excl_2043_47': np.float64(23.356003634291337), 'share_pay_2045': np.float64(0.0617805584434873)}
+{'experiment': 'base_central', 'seed': 5, 'gap_Mt_2040_50': np.float64(46.784721286345786), 'gap_Mt_excl_2043_47': np.float64(23.42708434069646), 'share_pay_2045': np.float64(0.06210455963166493)}
+{'experiment': 'base_central', 'seed': 6, 'gap_Mt_2040_50': np.float64(46.940409411173036), 'gap_Mt_excl_2043_47': np.float64(23.321964904493377), 'share_pay_2045': np.float64(0.0622553467993465)}
+{'experiment': 'base_central', 'seed': 7, 'gap_Mt_2040_50': np.float64(47.171661900723116), 'gap_Mt_excl_2043_47': np.float64(23.856739948523106), 'share_pay_2045': np.float64(0.06048095202732809)}
+{'experiment': 'base_central', 'seed': 8, 'gap_Mt_2040_50': np.float64(47.726110342436), 'gap_Mt_excl_2043_47': np.float64(23.890345702095683), 'share_pay_2045': np.float64(0.06101243873459083)}
+{'experiment': 'base_central', 'seed': 9, 'gap_Mt_2040_50': np.float64(47.325233629893155), 'gap_Mt_excl_2043_47': np.float64(23.776211074575677), 'share_pay_2045': np.float64(0.05853260062379325)}
+{'experiment': 'base_central', 'seed': 10, 'gap_Mt_2040_50': np.float64(46.71803261366848), 'gap_Mt_excl_2043_47': np.float64(23.207082237727768), 'share_pay_2045': np.float64(0.06219482400118818)}
+{'experiment': 'cumulative_central', 'seed': 1, 'gap_Mt_2040_50': np.float64(25.319207715715674), 'gap_Mt_excl_2043_47': np.float64(8.725210767294927), 'share_pay_2045': np.float64(0.052407656319619786)}
+{'experiment': 'cumulative_central', 'seed': 2, 'gap_Mt_2040_50': np.float64(25.16115187003112), 'gap_Mt_excl_2043_47': np.float64(8.44330850069663), 'share_pay_2045': np.float64(0.05506327045893361)}
+{'experiment': 'cumulative_central', 'seed': 3, 'gap_Mt_2040_50': np.float64(24.598256144731174), 'gap_Mt_excl_2043_47': np.float64(8.259426574903689), 'share_pay_2045': np.float64(0.05653382593197683)}
+{'experiment': 'cumulative_central', 'seed': 4, 'gap_Mt_2040_50': np.float64(24.770431286413487), 'gap_Mt_excl_2043_47': np.float64(8.092310278540253), 'share_pay_2045': np.float64(0.05644734887865736)}
+{'experiment': 'cumulative_central', 'seed': 5, 'gap_Mt_2040_50': np.float64(24.2247762552268), 'gap_Mt_excl_2043_47': np.float64(7.978272834733287), 'share_pay_2045': np.float64(0.0574677335511659)}
+{'experiment': 'cumulative_central', 'seed': 6, 'gap_Mt_2040_50': np.float64(24.90534917349115), 'gap_Mt_excl_2043_47': np.float64(8.451087605247217), 'share_pay_2045': np.float64(0.055983216990940145)}
+{'experiment': 'cumulative_central', 'seed': 7, 'gap_Mt_2040_50': np.float64(24.826140462238826), 'gap_Mt_excl_2043_47': np.float64(8.586580232083424), 'share_pay_2045': np.float64(0.05578174662111986)}
+{'experiment': 'cumulative_central', 'seed': 8, 'gap_Mt_2040_50': np.float64(25.255783216999323), 'gap_Mt_excl_2043_47': np.float64(8.538065088638064), 'share_pay_2045': np.float64(0.05518030595574038)}
+{'experiment': 'cumulative_central', 'seed': 9, 'gap_Mt_2040_50': np.float64(25.317538394408373), 'gap_Mt_excl_2043_47': np.float64(8.62927103260805), 'share_pay_2045': np.float64(0.052816240903015)}
+{'experiment': 'cumulative_central', 'seed': 10, 'gap_Mt_2040_50': np.float64(24.918885823555737), 'gap_Mt_excl_2043_47': np.float64(8.215410298177805), 'share_pay_2045': np.float64(0.054808257834546265)}
+                   gap_Mt_2040_50                       gap_Mt_excl_2043_47                        share_pay_2045                     
+                             mean   std     min     max                mean    std     min     max           mean    std    min    max
+experiment                                                                                                                            
+base_central               47.178  0.38  46.718  47.726              23.662  0.321  23.207  24.234          0.061  0.002  0.059  0.062
+cumulative_central         24.930  0.35  24.225  25.319               8.392  0.245   7.978   8.725          0.055  0.002  0.052  0.057

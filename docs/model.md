@@ -130,8 +130,10 @@ Laroque 1992; for permit banking Rubin 1996, Schennach 2000). With price-taking 
 equilibrium solves a planner's problem: minimise expected discounted compliance cost given the
 fleet's yearly requirement from layer 1 and a biofuel supply curve hit by a common 3-state shock
 (Rouwenhorst; s.d. of the log premium 0.45, persistence 0.6, from Rotterdam B30 premiums) and capped
-by the e-fuel premium. The layer covers 2025–2044 and values the bank carried into 2045 at the layer-1
-2045 price. Banking rules: ship-bound (the bank decays at the exit hazard: the energy-weighted mean of
+by the e-fuel premium. The layer covers 2025–2055, like layer 1, and values the bank left after 2055
+at the 2055 price. The penalty is that of a fuel-oil ship in real terms, or the layer-1 price where
+that is higher (Annex IV divides by the ship's actual intensity, so a partly compliant ship's penalty
+per tonne exceeds a fuel-oil ship's). Banking rules: ship-bound (the bank decays at the exit hazard: the energy-weighted mean of
 the layer-1 types, 0.18, and the lowest group hazard, 0.09), transferable, and fully flexible
 (borrowing open to all ships, repaid ×1.0). Without a shock and with the ship-bound bank the layer
 reproduces the layer-1 price path in years without borrowing. Code: `src/model/storage_market.py`.

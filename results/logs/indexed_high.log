@@ -1,0 +1,45 @@
+indexed_high: code 38526e508cee
+iter  1  max pool gap 0.314 (2043)  max renewable gap 0.399  price 2025 213, 2030 188, 2040 280, 2045 430, 2050 385
+iter  2  max pool gap 0.943 (2045)  max renewable gap 0.275  price 2025 213, 2030 189, 2040 276, 2045 417, 2050 461
+iter  3  max pool gap 0.584 (2045)  max renewable gap 0.078  price 2025 212, 2030 187, 2040 269, 2045 467, 2050 495
+iter  4  max pool gap 0.292 (2045)  max renewable gap 0.122  price 2025 212, 2030 187, 2040 276, 2045 454, 2050 497
+iter  5  max pool gap 0.678 (2045)  max renewable gap 0.041  price 2025 212, 2030 186, 2040 275, 2045 445, 2050 493
+iter  6  max pool gap 0.322 (2045)  max renewable gap 0.050  price 2025 212, 2030 186, 2040 274, 2045 457, 2050 491
+iter  7  max pool gap 0.294 (2045)  max renewable gap 0.021  price 2025 212, 2030 186, 2040 274, 2045 456, 2050 492
+iter  8  max pool gap 0.268 (2045)  max renewable gap 0.011  price 2025 212, 2030 186, 2040 274, 2045 454, 2050 493
+iter  9  max pool gap 0.578 (2046)  max renewable gap 0.009  price 2025 212, 2030 186, 2040 274, 2045 450, 2050 494
+iter 10  max pool gap 0.261 (2045)  max renewable gap 0.009  price 2025 212, 2030 186, 2040 274, 2045 450, 2050 494
+iter 11  max pool gap 0.257 (2045)  max renewable gap 0.011  price 2025 212, 2030 186, 2040 274, 2045 450, 2050 495
+iter 12  max pool gap 0.574 (2046)  max renewable gap 0.009  price 2025 212, 2030 186, 2040 274, 2045 449, 2050 495
+stopped: markets outside the step years cleared, abatement gap stable
+/home/claude/fueleu-compliance/src/experiments/run_2050.py:139: Pandas4Warning: Starting with pandas version 4.0 all arguments of sum will be keyword-only.
+  costs = f[["cost_bio", "cost_ets", "cost_fee", "cost_pool_net", "cost_penalty", "cost_bank_credit"]].sum(1)
+experiment                      indexed_high
+code_version                    38526e508cee
+converged                              False
+iterations                                12
+max_pool_gap_2040_50                0.574245
+max_pool_gap_outside_2043_47        0.002997
+efuel                                   high
+bio_growth                               2.0
+discount                                0.08
+price_2025                        211.975201
+share_in_pool_2025                  0.915674
+share_pay_2025                      0.035683
+share_borrow_2025                   0.015232
+price_2030                        185.595703
+price_2035                        209.017964
+price_2040                         273.81947
+price_2045                         448.67763
+price_2050                        494.546943
+gap_Mt_2040_50                      6.764092
+gap_share_2040_50                   0.010798
+gap_Mt_excl_2043_47                 4.270848
+gap_share_excl_2043_47              0.012736
+share_pay_2045                       0.03795
+repeat_payer_share_2040_50          0.038372
+mean_multiplier_paid_2040_50         1.00395
+bank_2039_Mt                        6.602812
+bank_2044_Mt                       15.908186
+pv_cost_2025_50_bn                 145.13457
+pv_penalties_2025_50_bn             1.899608

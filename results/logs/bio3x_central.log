@@ -1,0 +1,53 @@
+bio3x_central: code 38526e508cee
+iter  1  max pool gap 0.141 (2045)  max renewable gap 0.405  price 2025 213, 2030 188, 2040 280, 2045 430, 2050 385
+iter  2  max pool gap 0.756 (2045)  max renewable gap 0.269  price 2025 213, 2030 188, 2040 251, 2045 356, 2050 367
+iter  3  max pool gap 0.579 (2039)  max renewable gap 0.191  price 2025 212, 2030 188, 2040 250, 2045 377, 2050 375
+iter  4  max pool gap 0.277 (2046)  max renewable gap 0.233  price 2025 213, 2030 187, 2040 250, 2045 374, 2050 378
+iter  5  max pool gap 0.596 (2046)  max renewable gap 0.095  price 2025 212, 2030 187, 2040 243, 2045 367, 2050 379
+iter  6  max pool gap 0.303 (2050)  max renewable gap 0.106  price 2025 212, 2030 187, 2040 244, 2045 368, 2050 371
+iter  7  max pool gap 0.256 (2046)  max renewable gap 0.071  price 2025 212, 2030 187, 2040 246, 2045 366, 2050 371
+iter  8  max pool gap 0.579 (2046)  max renewable gap 0.022  price 2025 212, 2030 187, 2040 245, 2045 364, 2050 374
+iter  9  max pool gap 0.259 (2046)  max renewable gap 0.021  price 2025 212, 2030 187, 2040 243, 2045 364, 2050 377
+iter 10  max pool gap 0.526 (2046)  max renewable gap 0.023  price 2025 212, 2030 187, 2040 243, 2045 364, 2050 375
+iter 11  max pool gap 0.252 (2046)  max renewable gap 0.035  price 2025 212, 2030 187, 2040 242, 2045 364, 2050 376
+iter 12  max pool gap 0.242 (2046)  max renewable gap 0.019  price 2025 212, 2030 187, 2040 242, 2045 364, 2050 376
+iter 13  max pool gap 0.547 (2046)  max renewable gap 0.014  price 2025 212, 2030 187, 2040 241, 2045 363, 2050 376
+iter 14  max pool gap 0.535 (2046)  max renewable gap 0.008  price 2025 212, 2030 187, 2040 242, 2045 363, 2050 376
+iter 15  max pool gap 0.159 (2045)  max renewable gap 0.009  price 2025 212, 2030 187, 2040 241, 2045 363, 2050 376
+iter 16  max pool gap 0.531 (2046)  max renewable gap 0.011  price 2025 212, 2030 187, 2040 241, 2045 363, 2050 376
+iter 17  max pool gap 0.242 (2046)  max renewable gap 0.007  price 2025 212, 2030 187, 2040 241, 2045 362, 2050 376
+iter 18  max pool gap 0.382 (2046)  max renewable gap 0.006  price 2025 212, 2030 187, 2040 241, 2045 362, 2050 376
+iter 19  max pool gap 0.365 (2046)  max renewable gap 0.007  price 2025 212, 2030 187, 2040 241, 2045 362, 2050 376
+iter 20  max pool gap 0.154 (2045)  max renewable gap 0.030  price 2025 212, 2030 187, 2040 241, 2045 362, 2050 376
+stopped: markets outside the step years cleared, abatement gap stable
+/home/claude/fueleu-compliance/src/experiments/run_2050.py:139: Pandas4Warning: Starting with pandas version 4.0 all arguments of sum will be keyword-only.
+  costs = f[["cost_bio", "cost_ets", "cost_fee", "cost_pool_net", "cost_penalty", "cost_bank_credit"]].sum(1)
+experiment                      bio3x_central
+code_version                     38526e508cee
+converged                               False
+iterations                                 20
+max_pool_gap_2040_50                 0.153726
+max_pool_gap_outside_2043_47         0.002199
+efuel                                 central
+bio_growth                                3.0
+discount                                 0.08
+price_2025                         211.921577
+share_in_pool_2025                   0.915271
+share_pay_2025                       0.035679
+share_borrow_2025                    0.015597
+price_2030                         187.435381
+price_2035                         214.780359
+price_2040                         240.814489
+price_2045                         362.107949
+price_2050                         375.644447
+gap_Mt_2040_50                      12.047135
+gap_share_2040_50                    0.019307
+gap_Mt_excl_2043_47                  7.506009
+gap_share_excl_2043_47               0.022373
+share_pay_2045                       0.042497
+repeat_payer_share_2040_50           0.038166
+mean_multiplier_paid_2040_50         1.003956
+bank_2039_Mt                         6.353524
+bank_2044_Mt                        15.440925
+pv_cost_2025_50_bn                 135.291068
+pv_penalties_2025_50_bn              1.899083

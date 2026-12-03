@@ -1,0 +1,11 @@
+capslow_central: code 38526e508cee
+iter  1  max pool gap 1.000 (2050)  max renewable gap 0.577  price 2025 213, 2030 188, 2040 280, 2045 430, 2050 385
+iter  2  max pool gap 1.000 (2050)  max renewable gap 0.475  price 2025 213, 2030 188, 2040 281, 2045 462, 2050 438
+iter  3  max pool gap 1.000 (2050)  max renewable gap 0.898  price 2025 212, 2030 188, 2040 281, 2045 455, 2050 600
+iter  4  max pool gap 1.000 (2050)  max renewable gap 0.593  price 2025 213, 2030 187, 2040 278, 2045 490, 2050 695
+iter  5  max pool gap 1.000 (2050)  max renewable gap 0.314  price 2025 212, 2030 187, 2040 281, 2045 525, 2050 760
+iter  6  max pool gap 1.000 (2050)  max renewable gap 0.276  price 2025 212, 2030 187, 2040 282, 2045 563, 2050 760
+iter  7  max pool gap 1.000 (2050)  max renewable gap 0.201  price 2025 212, 2030 187, 2040 281, 2045 589, 2050 760
+iter  8  max pool gap 1.000 (2050)  max renewable gap 0.116  price 2025 212, 2030 187, 2040 281, 2045 591, 2050 760
+iter  9  max pool gap 1.000 (2050)  max renewable gap 0.085  price 2025 212, 2030 187, 2040 281, 2045 616, 2050 760
+iter 10  max pool gap 1.000 (2050)  max renewable gap 0.056  price 2025 212, 2030 187, 2040 283, 2045 593, 2050 760
