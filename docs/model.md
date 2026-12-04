@@ -98,7 +98,12 @@ volume, renewable gap < 3% in logs), or, after at least 12 iterations, when all 
 2043–2047 clear and the 2040–2050 abatement gap has changed by less than 1% over three iterations.
 In 2043–2047 the limit falls from 62.9 to 34.6 g/MJ and whole cost classes switch at once, so supply
 moves in steps and no price clears these years exactly; aggregates are reported with and without
-them.
+them, and bounded by assigning each unmatched tonne of 2040–2050 to the worst case (notebook,
+Table B.2).
+
+**Horizon.** The model runs to 2055 (`YEARS` in `params.py`); 2051–2055 are run-out years. Setting
+the environment variable `FUELEU_HORIZON_END=2060` extends them; the `h2060_` experiments do this
+themselves.
 
 ## 6. Calibration (2025)
 
@@ -111,13 +116,18 @@ them.
 | Checks, not fitted | | 2% borrowing; 2025 price stable through the year |
 
 The penalty-paying share in 2025 is inferred, so the escalation results are repeated with θ = 0.039
-(2.1% paying) and θ = 0.108 (4.2%, the highest share θ can produce: ships without pool access borrow
-instead), and with a fixed 7.5% of ships that never use pools.
+(2.1% paying) and θ = 0.108 (4.6% paying), and with a fixed 7.5% of ships that never use pools.
+
+`src/experiments/calibration_check.py` simulates the fleet at the base-case equilibrium prices with one
+parameter changed at a time and reports the 2025 targets (`results/calibration_check.csv`).
 
 ## 7. Numerical settings
 
 Main runs: 5 cost classes per type (70 classes), 400 simulated ships per class, bank grid 18 points,
-borrowing grid 10 points, 7 quadrature nodes. Checks: 7 classes per type; logit scales ×0.5 and ×2;
+borrowing grid 10 points, 7 quadrature nodes, renewable shares {0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40,
+0.50, 0.65, 0.80, 1.00, 1.17}. With the conversion cap, the largest share on this grid in 2045-2046 is
+0.80, just below the 0.815 that a ship on fuel oil needs to meet the 2045 limit alone; the `grid15_`
+runs add 0.85, 0.90 and 0.95. Checks: 7 classes per type; logit scales ×0.5 and ×2;
 Monte Carlo variation by re-simulating the fleet at the equilibrium prices with 10 seeds. With 3
 classes per type the abatement gap is about 20% smaller and the 2025 penalty-paying share falls to
 2.6%, because the calibration was made with 5 classes and the coarser classes cut the high-cost
@@ -134,7 +144,8 @@ by the e-fuel premium. The layer covers 2025–2055, like layer 1, and values th
 at the 2055 price. The penalty is that of a fuel-oil ship in real terms, or the layer-1 price where
 that is higher (Annex IV divides by the ship's actual intensity, so a partly compliant ship's penalty
 per tonne exceeds a fuel-oil ship's). Banking rules: ship-bound (the bank decays at the exit hazard: the energy-weighted mean of
-the layer-1 types, 0.18, and the lowest group hazard, 0.09), transferable, and fully flexible
+the layer-1 types, 0.18, and the lowest group hazard, 0.09; weighted by the banks held in the layer-1
+base case the rate is 0.14, `results/bank_exit_rate.csv`), transferable, and fully flexible
 (borrowing open to all ships, repaid ×1.0). Without a shock and with the ship-bound bank the layer
 reproduces the layer-1 price path in years without borrowing. Code: `src/model/storage_market.py`.
 
