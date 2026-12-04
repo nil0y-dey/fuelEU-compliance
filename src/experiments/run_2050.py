@@ -1,7 +1,7 @@
 """Ship-level market equilibria, 2025-2050, for the experiments in docs/analysis_plan.md.
 
 Each experiment solves the joint pool and renewable-fuel market equilibrium for 2025-2055 (2051-2055
-are run-out years) and writes
+are run-out years; the h2060_ experiments extend them to 2060) and writes
     results/fleet_<name>.csv     fleet outcomes by year
     results/summary_<name>.csv   headline outcomes, 2025 fit and the code fingerprint
 Interrupted runs resume from results/.checkpoints/<name>.csv.
@@ -17,7 +17,9 @@ equilibrium, except within the residual band of the 2043-2047 step years (docs/a
 """
 from dataclasses import dataclass, field, replace
 import hashlib
+import os
 from pathlib import Path
+import subprocess
 import sys
 
 import numpy as np
@@ -36,8 +38,8 @@ CUMULATIVE = replace(FUELEU, cumulative_escalation=True)
 INDEXED = replace(FUELEU, penalty_indexed=True)
 TRANSFERABLE_BANK = replace(FUELEU, exit_loses_bank=False)
 
-# Yearly probability of no pool access that reproduces a 2025 penalty-paying share of 2.1% and 4.2%
-# (base: 0.075 for 3.5%). Higher shares are not reachable: ships without pool access borrow instead.
+# Yearly probability of no pool access that gives a 2025 penalty-paying share of 2.1% and 4.6%
+# (base: 0.075 for 3.6%).
 ACCESS_LOSS_PAY2 = 0.039
 ACCESS_LOSS_PAY4 = 0.108
 
@@ -51,6 +53,7 @@ class Experiment:
     efuel_capacity_PJ: float | None = None  # bio-equivalent PJ of e-fuel by 2050; None = unlimited
     capability_year: int = 2050             # year by which ships can run on 100% e-fuel
     rfnbo_subtarget: bool = False           # 2% RFNBO from 2034 (Art. 5(3))
+    horizon_end: int = 2055                 # last model year (run-out years after 2050)
     market: dict = field(default_factory=dict)    # other Market settings
     numerics: dict = field(default_factory=dict)  # n_classes, n_sim, logit_scale
 
@@ -84,6 +87,15 @@ EXPERIMENTS = {
     "pay2_cumulative_central": Experiment(rules=CUMULATIVE, market={"access_loss": ACCESS_LOSS_PAY2}),
     "pay4_base_central": Experiment(market={"access_loss": ACCESS_LOSS_PAY4}),
     "pay4_cumulative_central": Experiment(rules=CUMULATIVE, market={"access_loss": ACCESS_LOSS_PAY4}),
+    "pay2_noescalation_central": Experiment(rules=NO_ESCALATION, market={"access_loss": ACCESS_LOSS_PAY2}),
+    "pay4_noescalation_central": Experiment(rules=NO_ESCALATION, market={"access_loss": ACCESS_LOSS_PAY4}),
+    # Inflation that erodes the nominal penalty (base 2%; the indexed penalty is the 0% case)
+    "infl1_base_central": Experiment(market={"inflation": 0.01}),
+    "infl3_base_central": Experiment(market={"inflation": 0.03}),
+    # Horizon check: run-out years to 2060 instead of 2055
+    "h2060_base_central": Experiment(horizon_end=2060),
+    "h2060_indexed_central": Experiment(rules=INDEXED, horizon_end=2060),
+    "h2060_cumulative_central": Experiment(rules=CUMULATIVE, horizon_end=2060),
     # Numerical checks
     "smooth05_base_central": Experiment(numerics={"logit_scale": 0.5}),
     "smooth05_cumulative_central": Experiment(rules=CUMULATIVE, numerics={"logit_scale": 0.5}),
@@ -114,6 +126,12 @@ def build(exp: Experiment):
     return renew, Market(**mk)
 
 
+def _fit(x):
+    """A price path from a run with another horizon, cut or extended (last value) to YEARS."""
+    x = np.asarray(x, float)[:len(YEARS)]
+    return np.concatenate([x, np.full(len(YEARS) - len(x), x[-1])])
+
+
 def start_values(name, renew):
     ck = CHECKPOINTS / f"{name}.csv"
     if ck.exists():
@@ -122,7 +140,7 @@ def start_values(name, renew):
     base = OUT / "fleet_base_central.csv"
     if name != "base_central" and base.exists():
         d = pd.read_csv(base)
-        return d.price.to_numpy(), np.minimum(d.ren_mult.to_numpy(), renew.cap_mult), 0.25
+        return _fit(d.price), np.minimum(_fit(d.ren_mult), renew.cap_mult), 0.25
     p0 = np.where(YEARS < 2030, 208.0, np.where(YEARS < 2040, 220.0, 420.0))
     m0 = np.minimum(np.where(YEARS < 2040, 1.0, 1.5), renew.cap_mult)
     return p0, m0, 0.5
@@ -167,6 +185,8 @@ def run(name):
         print(f"{name}: already done", flush=True)
         return
     exp = EXPERIMENTS[name]
+    if YEARS[-1] != exp.horizon_end:
+        raise SystemExit(f"{name} needs FUELEU_HORIZON_END={exp.horizon_end}")
     renew, mk = build(exp)
     p0, m0, step = start_values(name, renew)
     CHECKPOINTS.mkdir(parents=True, exist_ok=True)
@@ -197,4 +217,9 @@ if __name__ == "__main__":
         collect()
     else:
         for n in args:
-            run(n)
+            h = EXPERIMENTS[n].horizon_end
+            if h == YEARS[-1]:
+                run(n)
+            else:   # another horizon: run in a new process, since YEARS is fixed at import
+                subprocess.run([sys.executable, "-m", "src.experiments.run_2050", n], cwd=ROOT, check=True,
+                               env={**os.environ, "FUELEU_HORIZON_END": str(h)})
