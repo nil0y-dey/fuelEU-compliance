@@ -5,6 +5,7 @@ data/processed (run src/data_process.py and src/calibrate_shocks.py first).
 Monetary values are in real 2025 euros.
 """
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,10 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"
 PROC = ROOT / "data" / "processed"
 
-YEARS = np.arange(2025, 2056)      # model horizon; 2051-2055 are run-out years
+# Model horizon. Years after 2050 are run-out years that keep the end of the horizon away from the
+# reported years; FUELEU_HORIZON_END=2060 extends them for the horizon check.
+HORIZON_END = int(os.environ.get("FUELEU_HORIZON_END", "2055"))
+YEARS = np.arange(2025, HORIZON_END + 1)
 REPORT_END = 2050                  # last reported year
 
 
