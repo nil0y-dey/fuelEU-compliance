@@ -1,0 +1,47 @@
+pay2_noescalation_central: code 25ba1dacc494
+iter  1  max pool gap 0.638 (2054)  max renewable gap 0.169  price 2025 213, 2030 188, 2040 280, 2045 430, 2050 385
+iter  2  max pool gap 0.986 (2045)  max renewable gap 0.438  price 2025 209, 2030 180, 2040 278, 2045 375, 2050 360
+iter  3  max pool gap 0.917 (2045)  max renewable gap 0.413  price 2025 211, 2030 187, 2040 284, 2045 377, 2050 389
+iter  4  max pool gap 0.999 (2055)  max renewable gap 0.318  price 2025 211, 2030 190, 2040 287, 2045 462, 2050 380
+iter  5  max pool gap 0.832 (2045)  max renewable gap 0.176  price 2025 211, 2030 191, 2040 283, 2045 459, 2050 374
+iter  6  max pool gap 0.511 (2046)  max renewable gap 0.119  price 2025 210, 2030 192, 2040 281, 2045 436, 2050 372
+iter  7  max pool gap 0.875 (2045)  max renewable gap 0.052  price 2025 210, 2030 193, 2040 285, 2045 413, 2050 378
+iter  8  max pool gap 0.580 (2045)  max renewable gap 0.052  price 2025 210, 2030 194, 2040 285, 2045 434, 2050 376
+iter  9  max pool gap 0.513 (2046)  max renewable gap 0.035  price 2025 210, 2030 195, 2040 285, 2045 429, 2050 375
+iter 10  max pool gap 0.548 (2046)  max renewable gap 0.049  price 2025 210, 2030 195, 2040 284, 2045 426, 2050 374
+iter 11  max pool gap 0.664 (2046)  max renewable gap 0.052  price 2025 210, 2030 196, 2040 284, 2045 424, 2050 374
+iter 12  max pool gap 0.486 (2045)  max renewable gap 0.015  price 2025 210, 2030 196, 2040 284, 2045 429, 2050 374
+iter 13  max pool gap 0.463 (2045)  max renewable gap 0.015  price 2025 210, 2030 196, 2040 284, 2045 427, 2050 374
+iter 14  max pool gap 0.482 (2046)  max renewable gap 0.015  price 2025 210, 2030 196, 2040 284, 2045 425, 2050 374
+stopped: markets outside the step years cleared, abatement gap stable
+/home/claude/fueleu-compliance/src/experiments/run_2050.py:157: Pandas4Warning: Starting with pandas version 4.0 all arguments of sum will be keyword-only.
+  costs = f[["cost_bio", "cost_ets", "cost_fee", "cost_pool_net", "cost_penalty", "cost_bank_credit"]].sum(1)
+experiment                      pay2_noescalation_central
+code_version                                 25ba1dacc494
+converged                                           False
+iterations                                             14
+max_pool_gap_2040_50                             0.482272
+max_pool_gap_outside_2043_47                     0.005618
+efuel                                             central
+bio_growth                                            2.0
+discount                                             0.08
+price_2025                                     209.976663
+share_in_pool_2025                               0.949393
+share_pay_2025                                   0.020978
+share_borrow_2025                                0.015603
+price_2030                                     195.671207
+price_2035                                     220.310982
+price_2040                                     283.634592
+price_2045                                      424.59937
+price_2050                                     374.042342
+gap_Mt_2040_50                                  57.894591
+gap_share_2040_50                                0.092645
+gap_Mt_excl_2043_47                             28.790568
+gap_share_excl_2043_47                           0.086011
+share_pay_2045                                   0.102983
+repeat_payer_share_2040_50                       0.354806
+mean_multiplier_paid_2040_50                          1.0
+bank_2039_Mt                                     6.578026
+bank_2044_Mt                                      7.18276
+pv_cost_2025_50_bn                              140.91889
+pv_penalties_2025_50_bn                           4.92116

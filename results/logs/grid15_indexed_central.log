@@ -1,0 +1,50 @@
+grid15_indexed_central: code 25ba1dacc494 with B_GRID [0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8, 0.85, 0.9, 0.95, 1.0, 1.17]
+iter  1  max pool gap 0.898 (2046)  max renewable gap 0.399  price 2025 213, 2030 188, 2040 280, 2045 430, 2050 385
+iter  2  max pool gap 0.335 (2045)  max renewable gap 0.298  price 2025 213, 2030 189, 2040 276, 2045 416, 2050 390
+iter  3  max pool gap 0.350 (2044)  max renewable gap 0.049  price 2025 212, 2030 187, 2040 269, 2045 429, 2050 391
+iter  4  max pool gap 0.494 (2044)  max renewable gap 0.133  price 2025 212, 2030 187, 2040 276, 2045 423, 2050 390
+resumed 2026-12-03 19:17 after a restart of the machine; continues from results/.checkpoints/grid15_indexed_central.csv if present
+grid15_indexed_central: code 25ba1dacc494 with B_GRID [0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8, 0.85, 0.9, 0.95, 1.0, 1.17]
+iter  1  max pool gap 0.494 (2044)  max renewable gap 0.133  price 2025 212, 2030 187, 2040 276, 2045 423, 2050 390
+iter  2  max pool gap 0.438 (2044)  max renewable gap 0.281  price 2025 212, 2030 186, 2040 281, 2045 429, 2050 391
+iter  3  max pool gap 0.321 (2040)  max renewable gap 0.132  price 2025 212, 2030 186, 2040 264, 2045 425, 2050 391
+iter  4  max pool gap 0.043 (2039)  max renewable gap 0.168  price 2025 212, 2030 185, 2040 273, 2045 417, 2050 391
+iter  5  max pool gap 0.266 (2044)  max renewable gap 0.050  price 2025 212, 2030 186, 2040 277, 2045 406, 2050 391
+iter  6  max pool gap 0.154 (2044)  max renewable gap 0.056  price 2025 212, 2030 186, 2040 276, 2045 417, 2050 391
+iter  7  max pool gap 0.155 (2045)  max renewable gap 0.047  price 2025 212, 2030 186, 2040 275, 2045 420, 2050 391
+iter  8  max pool gap 0.170 (2039)  max renewable gap 0.024  price 2025 212, 2030 186, 2040 274, 2045 418, 2050 391
+iter  9  max pool gap 0.072 (2045)  max renewable gap 0.050  price 2025 212, 2030 185, 2040 274, 2045 416, 2050 391
+iter 10  max pool gap 0.249 (2044)  max renewable gap 0.009  price 2025 212, 2030 185, 2040 274, 2045 411, 2050 391
+iter 11  max pool gap 0.057 (2045)  max renewable gap 0.026  price 2025 212, 2030 185, 2040 274, 2045 413, 2050 391
+iter 12  max pool gap 0.102 (2045)  max renewable gap 0.019  price 2025 212, 2030 185, 2040 274, 2045 415, 2050 391
+iter 13  max pool gap 0.099 (2045)  max renewable gap 0.007  price 2025 212, 2030 185, 2040 274, 2045 416, 2050 391
+stopped: markets outside the step years cleared, abatement gap stable
+experiment                      grid15_indexed_central
+code_version                       25ba1dacc494+grid15
+converged                                        False
+iterations                                          13
+max_pool_gap_2040_50                          0.098903
+max_pool_gap_outside_2043_47                  0.002763
+efuel                                          central
+bio_growth                                         2.0
+discount                                          0.08
+price_2025                                   211.95592
+share_in_pool_2025                            0.915635
+share_pay_2025                                0.035723
+share_borrow_2025                             0.015232
+price_2030                                  185.342919
+price_2035                                  209.016433
+price_2040                                  273.970239
+price_2045                                  415.835673
+price_2050                                  390.679298
+gap_Mt_2040_50                                7.277228
+gap_share_2040_50                             0.011683
+gap_Mt_excl_2043_47                           3.994009
+gap_share_excl_2043_47                        0.011914
+share_pay_2045                                0.012398
+repeat_payer_share_2040_50                    0.039118
+mean_multiplier_paid_2040_50                  1.004035
+bank_2039_Mt                                  6.638795
+bank_2044_Mt                                 11.799597
+pv_cost_2025_50_bn                           142.18617
+pv_penalties_2025_50_bn                       1.961048

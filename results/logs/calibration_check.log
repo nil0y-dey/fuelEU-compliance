@@ -1,0 +1,14 @@
+{'case': 'base', 'share_in_pool': np.float64(0.9153261176295857), 'share_pay': np.float64(0.03574376206742908), 'share_borrow': np.float64(0.01562260507945938), 'pool_imbalance': np.float64(-0.0035021346164195786)}
+{'case': 'pool price 2025 +5%', 'share_in_pool': np.float64(0.914670911926333), 'share_pay': np.float64(0.029053430862914006), 'share_borrow': np.float64(0.01703144957671172), 'pool_imbalance': np.float64(-0.4024626683484549)}
+{'case': 'cost spread 0.08', 'share_in_pool': np.float64(0.9154650230209417), 'share_pay': np.float64(0.0380168944007129), 'share_borrow': np.float64(0.01562260507945938), 'pool_imbalance': np.float64(0.1762352915043983)}
+{'case': 'cost spread 0.12', 'share_in_pool': np.float64(0.9156700950542106), 'share_pay': np.float64(0.03394720035645329), 'share_borrow': np.float64(0.015626800831724342), 'pool_imbalance': np.float64(-0.29482150168858534)}
+run again from the start 2026-12-03 23:49 UTC, after a restart of the machine stopped the run above
+{'case': 'base', 'share_in_pool': np.float64(0.9153261176295857), 'share_pay': np.float64(0.03574376206742908), 'share_borrow': np.float64(0.01562260507945938), 'pool_imbalance': np.float64(-0.0035021346164195786)}
+{'case': 'pool price 2025 +5%', 'share_in_pool': np.float64(0.914670911926333), 'share_pay': np.float64(0.029053430862914006), 'share_borrow': np.float64(0.01703144957671172), 'pool_imbalance': np.float64(-0.4024626683484549)}
+{'case': 'cost spread 0.08', 'share_in_pool': np.float64(0.9154650230209417), 'share_pay': np.float64(0.0380168944007129), 'share_borrow': np.float64(0.01562260507945938), 'pool_imbalance': np.float64(0.1762352915043983)}
+{'case': 'cost spread 0.12', 'share_in_pool': np.float64(0.9156700950542106), 'share_pay': np.float64(0.03394720035645329), 'share_borrow': np.float64(0.015626800831724342), 'pool_imbalance': np.float64(-0.29482150168858534)}
+{'case': 'pool fee 50', 'share_in_pool': np.float64(0.9156664933907619), 'share_pay': np.float64(0.03576507500371306), 'share_borrow': np.float64(0.015462461012921432), 'pool_imbalance': np.float64(-0.003480967354014513)}
+{'case': 'pool fee 200', 'share_in_pool': np.float64(0.9148942521907025), 'share_pay': np.float64(0.035756349324223974), 'share_borrow': np.float64(0.015717510767859794), 'pool_imbalance': np.float64(-0.0035282782375878367)}
+{'case': 'theta 0.05', 'share_in_pool': np.float64(0.9388372567948908), 'share_pay': np.float64(0.026449985147779593), 'share_borrow': np.float64(0.015952695678003864), 'pool_imbalance': np.float64(0.015096207472977331)}
+{'case': 'theta 0.10', 'share_in_pool': np.float64(0.8916302911035199), 'share_pay': np.float64(0.04245013366998367), 'share_borrow': np.float64(0.015967102331798603), 'pool_imbalance': np.float64(-0.06588033979135831)}
+bank-weighted exit rate, 2025-2050: 0.136

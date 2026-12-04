@@ -1,0 +1,63 @@
+resumed 2026-12-03 21:35 after a restart of the machine; continues from results/.checkpoints/grid15_noescalation_central.csv if present
+grid15_noescalation_central: code 25ba1dacc494 with B_GRID [0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8, 0.85, 0.9, 0.95, 1.0, 1.17]
+iter  1  max pool gap 1.000 (2046)  max renewable gap 0.205  price 2025 213, 2030 188, 2040 280, 2045 430, 2050 385
+iter  2  max pool gap 0.844 (2045)  max renewable gap 0.440  price 2025 213, 2030 187, 2040 280, 2045 378, 2050 358
+iter  3  max pool gap 0.680 (2046)  max renewable gap 0.411  price 2025 212, 2030 188, 2040 279, 2045 388, 2050 387
+iter  4  max pool gap 0.996 (2055)  max renewable gap 0.347  price 2025 212, 2030 188, 2040 279, 2045 398, 2050 378
+iter  5  max pool gap 0.525 (2054)  max renewable gap 0.213  price 2025 212, 2030 188, 2040 281, 2045 397, 2050 372
+iter  6  max pool gap 0.475 (2045)  max renewable gap 0.107  price 2025 212, 2030 188, 2040 280, 2045 404, 2050 377
+iter  7  max pool gap 0.409 (2045)  max renewable gap 0.105  price 2025 212, 2030 188, 2040 279, 2045 421, 2050 376
+iter  8  max pool gap 0.588 (2045)  max renewable gap 0.067  price 2025 212, 2030 188, 2040 279, 2045 426, 2050 374
+iter  9  max pool gap 0.502 (2045)  max renewable gap 0.043  price 2025 212, 2030 188, 2040 279, 2045 417, 2050 374
+resumed 2026-12-04 00:21 after a restart of the machine
+grid15_noescalation_central: code 25ba1dacc494 with B_GRID [0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8, 0.85, 0.9, 0.95, 1.0, 1.17]
+stopped 2026-12-04 00:22 UTC before its first iteration, so that the other remaining runs could go first
+resumed 2026-12-04 04:55 UTC; continues from results/.checkpoints/grid15_noescalation_central.csv
+grid15_noescalation_central: code 25ba1dacc494 with B_GRID [0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8, 0.85, 0.9, 0.95, 1.0, 1.17]
+iter  1  max pool gap 0.502 (2045)  max renewable gap 0.043  price 2025 212, 2030 188, 2040 279, 2045 417, 2050 374
+iter  2  max pool gap 0.774 (2045)  max renewable gap 0.177  price 2025 212, 2030 188, 2040 279, 2045 381, 2050 375
+iter  3  max pool gap 0.642 (2045)  max renewable gap 0.144  price 2025 212, 2030 188, 2040 279, 2045 367, 2050 371
+iter  4  max pool gap 0.470 (2047)  max renewable gap 0.185  price 2025 212, 2030 188, 2040 279, 2045 405, 2050 377
+iter  5  max pool gap 0.683 (2045)  max renewable gap 0.127  price 2025 212, 2030 188, 2040 279, 2045 429, 2050 376
+iter  6  max pool gap 0.552 (2045)  max renewable gap 0.072  price 2025 212, 2030 188, 2040 279, 2045 420, 2050 374
+iter  7  max pool gap 0.500 (2045)  max renewable gap 0.092  price 2025 212, 2030 188, 2040 279, 2045 400, 2050 374
+iter  8  max pool gap 0.434 (2045)  max renewable gap 0.046  price 2025 212, 2030 188, 2040 279, 2045 398, 2050 374
+iter  9  max pool gap 0.391 (2049)  max renewable gap 0.047  price 2025 212, 2030 188, 2040 279, 2045 404, 2050 374
+iter 10  max pool gap 0.356 (2045)  max renewable gap 0.098  price 2025 212, 2030 188, 2040 279, 2045 414, 2050 374
+iter 11  max pool gap 0.524 (2045)  max renewable gap 0.023  price 2025 212, 2030 188, 2040 279, 2045 417, 2050 374
+iter 12  max pool gap 0.361 (2045)  max renewable gap 0.038  price 2025 212, 2030 188, 2040 279, 2045 411, 2050 374
+iter 13  max pool gap 0.114 (2045)  max renewable gap 0.008  price 2025 212, 2030 188, 2040 279, 2045 412, 2050 374
+iter 14  max pool gap 0.064 (2044)  max renewable gap 0.011  price 2025 212, 2030 188, 2040 279, 2045 413, 2050 374
+iter 15  max pool gap 0.067 (2044)  max renewable gap 0.009  price 2025 212, 2030 188, 2040 279, 2045 413, 2050 374
+iter 16  max pool gap 0.056 (2044)  max renewable gap 0.006  price 2025 212, 2030 188, 2040 279, 2045 413, 2050 374
+iter 17  max pool gap 0.033 (2044)  max renewable gap 0.005  price 2025 212, 2030 188, 2040 279, 2045 413, 2050 374
+iter 18  max pool gap 0.011 (2044)  max renewable gap 0.006  price 2025 212, 2030 188, 2040 279, 2045 413, 2050 374
+experiment                      grid15_noescalation_central
+code_version                            25ba1dacc494+grid15
+converged                                              True
+iterations                                               18
+max_pool_gap_2040_50                               0.010629
+max_pool_gap_outside_2043_47                       0.001135
+efuel                                               central
+bio_growth                                              2.0
+discount                                               0.08
+price_2025                                       211.900588
+share_in_pool_2025                                 0.915227
+share_pay_2025                                     0.035748
+share_borrow_2025                                  0.015597
+price_2030                                       187.653244
+price_2035                                        214.73501
+price_2040                                       279.253379
+price_2045                                       412.928974
+price_2050                                       373.879864
+gap_Mt_2040_50                                    54.335347
+gap_share_2040_50                                  0.087497
+gap_Mt_excl_2043_47                               30.484487
+gap_share_excl_2043_47                             0.090964
+share_pay_2045                                     0.054574
+repeat_payer_share_2040_50                         0.327522
+mean_multiplier_paid_2040_50                            1.0
+bank_2039_Mt                                       6.792442
+bank_2044_Mt                                        9.58017
+pv_cost_2025_50_bn                               141.173981
+pv_penalties_2025_50_bn                            4.961879
