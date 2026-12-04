@@ -21,6 +21,9 @@ Science and Technology, Bangladesh (ORCID 0009-0002-8781-9408).
 | `src/model/` | Ship problem (`ship_dp.py`), parameters (`params.py`), renewable-fuel supply (`renewables.py`), market equilibrium (`market.py`), fleet storage layer (`storage_market.py`, `bio_shock.py`) |
 | `src/experiments/run_2050.py` | The layer-1 experiments |
 | `src/experiments/mc_check.py` | The fleet simulated with 10 random seeds at the equilibrium prices |
+| `src/experiments/calibration_check.py` | 2025 targets with each calibrated parameter changed at the base-case prices; exit rate of the banks held |
+| `src/experiments/grid_check.py` | The base, cumulative, indexed and no-escalation cases with a finer grid of renewable shares |
+| `src/experiments/finish_run.py` | Writes the results of a run from its last checkpoint (used for `infl3_base_central`, see below) |
 | `tests/` | Checks of the FuelEU rules in the ship model and of the storage layer |
 | `notebooks/results.ipynb` | Every table, figure and number of the paper, computed from `results/` |
 | `results/` | One `fleet_<experiment>.csv` (outcomes by year) and `summary_<experiment>.csv` per experiment; `summary.csv`; storage-layer and Monte Carlo results; `logs/`, the console output of each run (iterations and market-clearing gaps) |
@@ -39,11 +42,23 @@ python -m src.experiments.run_2050 --list         # experiment names
 python -m src.experiments.run_2050 base_central   # one experiment; base_central first
 python -m src.experiments.run_2050 --collect      # results/summary.csv
 python -m src.experiments.mc_check base_central cumulative_central   # results/mc_check.csv
+python -m src.experiments.calibration_check       # results/calibration_check.csv, bank_exit_rate.csv
+python -m src.experiments.grid_check base_central cumulative_central indexed_central noescalation_central   # grid15_ results
 python -m src.model.storage_market                # layer 2 (needs base_central)
 python src/estimate_bio_volatility.py             # premium volatility
 jupyter nbconvert --to notebook --execute --inplace notebooks/results.ipynb   # tables and figures
 ```
 
 An experiment takes 1–2 hours on 2 CPUs and resumes from `results/.checkpoints/` if
-interrupted. Each summary file records the fingerprint of the code that produced it (`code_version`).
+interrupted. The `h2060_` experiments extend the run-out years to 2060 (they set
+`FUELEU_HORIZON_END=2060` themselves). Each summary file records the fingerprint of the code that
+produced it (`code_version`). Two fingerprints appear: `38526e508cee` for the runs made before the
+horizon switch and the experiments `pay2_noescalation_`, `pay4_noescalation_`, `infl1_`, `infl3_` and
+`h2060_` were added, and the later one for those runs. The change leaves the earlier runs unchanged: the
+base case re-simulated at its equilibrium prices with the new code matches the stored results to
+within 4e-15. The `grid15_` runs carry the later fingerprint with `+grid15`: `grid_check.py` replaces
+the grid of renewable shares at run time and changes no other code. `infl3_base_central` was
+interrupted twice by restarts of the machine and stopped after 37 iterations, just short of the
+stopping rule (pool markets outside 2043–2047 within 3.1%, renewable-fuel markets within 11%); its
+results were written from the last checkpoint by `finish_run.py` and carry `+finish_run`.
 
