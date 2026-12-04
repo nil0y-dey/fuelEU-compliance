@@ -50,3 +50,25 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/results.ipynb   # 
 ```
 
 
+If an experiment stops before it is complete, it continues from `results/.checkpoints/`. The
+`h2060_` experiments extend the run-out years to 2060. They set `FUELEU_HORIZON_END=2060` automatically.
+
+Each summary file records the fingerprint of the code that made it (`code_version`). There are two
+fingerprints:
+
+- `38526e508cee`: runs made before the horizon setting and the experiments `pay2_noescalation_`,
+  `pay4_noescalation_`, `infl1_`, `infl3_` and `h2060_` were added.
+- `25ba1dacc494`: runs made after this change.
+
+This change does not change the earlier results. A new simulation of the base case with the new code,
+at its equilibrium prices, gives the stored results to within 4e-15.
+
+The `grid15_` runs have the fingerprint `25ba1dacc494+grid15`. `grid_check.py` replaces the grid of
+renewable shares when it runs. It does not change other code.
+
+`infl3_base_central` stopped after 37 iterations, before it satisfied the stopping rule. At that point,
+the pool markets outside 2043–2047 were within 3.1%, and the renewable-fuel markets were within 11%.
+`finish_run.py` wrote its results from the last checkpoint. These results have the fingerprint
+`25ba1dacc494+finish_run`.
+
+
