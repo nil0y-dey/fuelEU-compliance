@@ -49,7 +49,6 @@ python src/estimate_bio_volatility.py             # premium volatility
 jupyter nbconvert --to notebook --execute --inplace notebooks/results.ipynb   # tables and figures
 ```
 
-
 If an experiment stops before it is complete, it continues from `results/.checkpoints/`. The
 `h2060_` experiments extend the run-out years to 2060. They set `FUELEU_HORIZON_END=2060` automatically.
 
@@ -70,5 +69,4 @@ renewable shares when it runs. It does not change other code.
 the pool markets outside 2043–2047 were within 3.1%, and the renewable-fuel markets were within 11%.
 `finish_run.py` wrote its results from the last checkpoint. These results have the fingerprint
 `25ba1dacc494+finish_run`.
-
 
