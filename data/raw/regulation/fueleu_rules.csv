@@ -13,7 +13,7 @@ banking,"surplus banked to the same ship, following period; not after DoC issued
 pool_validity,"total positive; deficit ships not worse; surplus ships not in deficit",-,Art. 21(4)
 pool_surplus_after_pooling,bankable,-,Art. 21(6)
 rfnbo_reward_factor,2 (2025-2033),multiplier,Art. 5(1) and Annex I
-scope_extra_eu_voyages,50% of energy,share,Art. 2 (recitals 130/245)
+scope_extra_eu_voyages,50% of energy,share,Art. 2(1)(d)
 ets_surrender_share_2024,0.40,share of verified emissions,Dir. 2023/959 Art. 3gb(a)
 ets_surrender_share_2025,0.70,share of verified emissions,Dir. 2023/959 Art. 3gb(b)
 ets_surrender_share_2026_on,1.00,share of verified emissions,Dir. 2023/959 Art. 3gb(c)

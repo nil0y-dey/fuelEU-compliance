@@ -32,6 +32,5 @@ Check: with GWP 25 (CH4) and 298 (N2O) these factors give well-to-wake intensiti
 | `eua_prices.csv` | EU ETS allowance annual average price 2023–2025 | EEA ETC-CM ETS Report 2025; ICAP |
 | `fuel_prices_2025.csv` | 2025 average B30 and bio-LNG prices, premia and abatement cost; implied VLSFO and LNG | Maersk Mc-Kinney Moller Center (2026) |
 | `fx_rates.csv` | USD/EUR 2025 (implied) | ICAP |
-| `biofuel_premium_points.csv` | Rotterdam B30-over-VLSFO premium points, 2022–2026 (for `src/estimate_bio_volatility.py`) | Argus, ENGINE and others via trade press; one URL per row |
 
 Each row carries its source URL and access date.

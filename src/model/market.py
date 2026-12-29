@@ -23,9 +23,9 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from .params import YEARS, C_BIO, TTW_CO2_FOSSIL, Market, Rules, ShipType, ship_types, penalty_per_t
-from .renewables import RenewableMarket
-from .ship_dp import ShipDP
+from .params import B_GRID, B_GRID_12, G_BIO, YEARS, C_BIO, Market, Rules, ShipType, ship_types, penalty_per_t
+from .renewables import RenewableMarket, ets_saving
+from .ship_dp_fast import FastShipDP
 
 GRID = dict(nB=18, nA=10, nq=7)   # bank, borrowing and energy-quadrature grid sizes
 SPREAD = 0.10                     # renewable-cost spread s, calibrated to the 2025 pool price
@@ -33,15 +33,17 @@ N_CLASSES = 5                     # renewable-cost classes per ship type
 N_SIM = 400                       # simulated ships per class
 LOGIT_B = 0.02                    # EUR/GJ, renewable-share choice
 LOGIT_BANK = 0.05                 # EUR/GJ, bank/sell and buy/pay/borrow choices
+SHARES = B_GRID                   # renewable shares a ship can choose
 TOL = 0.03                        # market-clearing tolerance (relative pool gap, log renewable gap)
 STEP_YEARS = (2043, 2047)         # years around the 2045 limit step where supply moves in steps
 
 
-def set_numerics(n_classes=5, n_sim=400, logit_scale=1.0):
-    """Numerical settings; called before every experiment, so defaults are restored each time."""
-    global N_CLASSES, N_SIM, LOGIT_B, LOGIT_BANK
+def set_numerics(n_classes=5, n_sim=400, logit_scale=1.0, coarse_shares=False):
+    """Numerical settings; called before every scenario, so defaults are restored each time."""
+    global N_CLASSES, N_SIM, LOGIT_B, LOGIT_BANK, SHARES
     N_CLASSES, N_SIM = int(n_classes), int(n_sim)
     LOGIT_B, LOGIT_BANK = 0.02 * logit_scale, 0.05 * logit_scale
+    SHARES = B_GRID_12 if coarse_shares else B_GRID
 
 
 @dataclass
@@ -82,16 +84,29 @@ def fleet_classes(market: Market, spread: float = SPREAD, types=None):
 
 
 def _solve_class(args):
-    st, weight, market, rules, seed, n_sim, logit_b, logit_bank = args
-    dp = ShipDP(st, market, rules, logit_b=logit_b, logit_bank=logit_bank, **GRID)
+    st, weight, market, rules, seed, n_sim, logit_b, logit_bank, shares = args
+    dp = FastShipDP(st, market, rules, logit_b=logit_b, logit_bank=logit_bank, b_grid=shares, **GRID)
     sim = dp.simulate(dp.solve(), n_ships=n_sim, seed=seed)
-    sim["type"] = st.name.rsplit("_c", 1)[0]
+    sim["type"], cost_class = st.name.rsplit("_c", 1)
+    sim["cost_class"] = int(cost_class.split("_")[0]) + 1        # 1 = lowest fuel cost
     sim["weight"] = weight
     return sim
 
 
+def simulate_ships(market, rules, spread=SPREAD):
+    """Individual ships of all classes at given prices: one row per ship and year, with the class weight."""
+    out = []
+    for i, (st, weight) in enumerate(fleet_classes(market, spread)):
+        dp, ships = FastShipDP(st, market, rules, logit_b=LOGIT_B, logit_bank=LOGIT_BANK, b_grid=SHARES, **GRID), []
+        dp.simulate(dp.solve(), n_ships=N_SIM, seed=i, ships=ships)
+        name, cost_class = st.name.rsplit("_c", 1)
+        out.append(pd.concat(ships).assign(type=name, cost_class=int(cost_class.split("_")[0]) + 1, weight=weight / N_SIM))
+    return pd.concat(out, ignore_index=True)
+
+
 def run_all(classes, market, rules, workers=None, seed0=0):
-    jobs = [(st, w, market, rules, seed0 + i, N_SIM, LOGIT_B, LOGIT_BANK) for i, (st, w) in enumerate(classes)]
+    jobs = [(st, w, market, rules, seed0 + i, N_SIM, LOGIT_B, LOGIT_BANK, SHARES)
+            for i, (st, w) in enumerate(classes)]
     workers = workers or os.cpu_count() or 1
     if workers > 1:
         with ProcessPoolExecutor(workers) as ex:
@@ -102,8 +117,8 @@ def run_all(classes, market, rules, workers=None, seed0=0):
 
 
 SUM_COLS = ["cost_bio", "cost_ets", "cost_fee", "cost_pool_net", "cost_intermediation", "cost_penalty",
-            "energy_GJ", "bio_abate_t", "borrow_t", "cost_bank_credit", "bio_GJ", "gap_t", "payer_repeat",
-            "escal_paid"]
+            "energy_GJ", "bio_abate_t", "borrow_t", "bio_GJ", "gap_t", "payer_repeat",
+            "payer_earlier", "bought_after_penalty_t", "escal_paid"]
 
 
 def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
@@ -140,7 +155,9 @@ def solve_equilibrium(market=None, rules=None, renew: RenewableMarket = None, p0
         m = np.minimum(m, renew.cap_mult)
     real = 1.0 if rules.penalty_indexed else (1 + market.inflation) ** -(YEARS - 2025)
     p_max = float(penalty_per_t(91.5, 0)) * real * 2.0 - market.phi
-    s_ets = market.ets_price * market.ets_share * TTW_CO2_FOSSIL / 1e3
+    if market.efuel_mult is not None:        # a ship on biofuel only pays a much higher penalty per tonne in 2050
+        p_max = float(penalty_per_t(G_BIO, 5)) * real - market.phi
+    s_ets = ets_saving(market.ets_price)
     outside = (YEARS < STEP_YEARS[0]) | (YEARS > STEP_YEARS[1])
     post = (YEARS >= 2040) & (YEARS <= 2050)
     steps, bsteps = np.full(T, step), np.full(T, 0.3)

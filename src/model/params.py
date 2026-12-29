@@ -37,9 +37,15 @@ def penalty_per_t(g, n_prev):
 
 
 def b_max_path(reach=2050):
-    """Technical cap on a ship's renewable share (bio-equivalent units): 0.30 until 2034, rising
+    """Technical cap on a ship's renewable share (biofuel-equivalent units): 0.30 until 2034, rising
     linearly to 1.17 (100% e-fuel) in the year `reach`."""
     return np.clip(0.30 + 0.87 * (YEARS - 2034) / (reach - 2034), 0.30, 1.17)
+
+
+def ets_price_path(price_2050=80.0):
+    """EU ETS allowance price in 2025 euros: the 2025 average, then a straight line from 80 in 2026 to
+    `price_2050` in 2050, constant after."""
+    return np.where(YEARS == 2025, 74.35, np.interp(YEARS, [2026, 2050], [80.0, price_2050]))
 
 
 @dataclass
@@ -47,18 +53,20 @@ class Market:
     """Prices and market settings faced by ships."""
     pool_price: np.ndarray = field(default_factory=lambda: np.full(len(YEARS), 208.0))  # EUR/t CO2eq
     ren_mult: np.ndarray = field(default_factory=lambda: np.ones(len(YEARS)))  # renewable premium / C_BIO
-    phi: float = 20.0                  # buyer's intermediation spread, EUR/t
+    efuel_mult: np.ndarray | None = None    # e-fuel premium / C_BIO; set only for separate fuel markets (see
+                                            # ShipDP.fuel_costs)
+    phi: float = 20.0                  # margin a buyer pays on top of the pool price, EUR/t
     pool_fee: float = 100.0            # EUR per ship-year in a pool (calibrated)
     access_loss: float = 0.075         # yearly probability of no pool access (calibrated)
     access_persistent: bool = False    # True: a fixed share access_loss of ships never has pool access
-    ets_price: np.ndarray = field(default_factory=lambda: np.where(YEARS == 2025, 74.35, 80.0))  # EUR/t CO2
+    ets_price: np.ndarray = field(default_factory=ets_price_path)      # EUR/t CO2
     ets_share: np.ndarray = field(default_factory=lambda: np.where(YEARS == 2025, 0.70, 1.0))
     beta: float = 1 / 1.08             # real discount factor
     exit_hazard: float = 0.25          # default probability of leaving EU trade (types carry their own)
     inflation: float = 0.02            # erodes the nominal penalty in real terms unless indexed
     b_max: np.ndarray = field(default_factory=b_max_path)
     rfnbo_floor: np.ndarray = field(default_factory=lambda: np.zeros(len(YEARS)))    # forced RFNBO share
-    rfnbo_premium: np.ndarray = field(default_factory=lambda: np.zeros(len(YEARS)))  # EUR per bio-eq GJ
+    rfnbo_premium: np.ndarray = field(default_factory=lambda: np.zeros(len(YEARS)))  # EUR per biofuel-eq. GJ
 
 
 @dataclass(frozen=True)
@@ -68,7 +76,6 @@ class Rules:
     all_or_nothing: bool = True              # borrowing covers the whole deficit or nothing
     repay_ratio: float = 1.1                 # Art. 20(2)
     no_consecutive_borrow: bool = True       # Art. 20(3)
-    exit_loses_bank: bool = True             # banked surplus belongs to the ship (Art. 20(1))
     escalation: bool = True                  # Art. 23(2)
     cumulative_escalation: bool = False      # counterfactual: penalty years counted without reset
     penalty_indexed: bool = False            # counterfactual: penalty constant in real terms
@@ -79,8 +86,9 @@ FUELEU = Rules()
 
 G_BIO = 21.7          # g CO2eq/MJ well-to-wake of the biofuel component
 C_BIO = 22.4          # EUR per GJ, biofuel premium over VLSFO in 2025
-# Renewable share choices in bio-equivalent units; 1.17 units = 100% e-fuel (81.5 vs 69.8 g/MJ abated)
-B_GRID = np.array([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.65, 0.80, 1.0, 1.17])
+# Renewable shares a ship can choose, in biofuel-equivalent units; 1.17 = 100% e-fuel (81.5 / 69.8 g/MJ abated)
+B_GRID = np.array([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.65, 0.80, 0.85, 0.90, 0.95, 1.0, 1.17])
+B_GRID_12 = np.array([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.65, 0.80, 1.0, 1.17])   # numerical check
 TTW_CO2_FOSSIL = 76.85    # g CO2/MJ tank-to-wake, fuel oil (3.151 / 0.041)
 TTW_CO2_LNG = 56.0        # g CO2/MJ tank-to-wake, LNG (2.750 / 0.0491)
 
