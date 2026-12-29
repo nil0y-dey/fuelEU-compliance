@@ -2,7 +2,7 @@
 
 Code, data and results for the paper
 
-> N. Dey, *When the penalty sets the price: inflation and FuelEU Maritime compliance after 2040*.
+> N. Dey, *When paying becomes as cheap as complying: inflation and FuelEU Maritime compliance after 2040*.
 
 FuelEU Maritime (Regulation (EU) 2023/1805) requires ships to lower the greenhouse gas intensity of their
 energy until 2050. Ships that miss the limit pay a penalty that is fixed in nominal euros. This repository
