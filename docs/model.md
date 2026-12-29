@@ -14,6 +14,7 @@ part is in the code and lists the numerical settings that the paper mentions onl
 | Rules that can be switched (escalation, cumulative count, indexing) | `params.Rules` |
 | Prices and settings that a ship faces | `params.Market` |
 | Ship types, yearly probability of leaving EU trade | `params.ship_types` |
+| Fleet with more LNG ships (Section 5.5) | `market.fleet_types` |
 | Cost classes | `market.cost_classes`, `market.fleet_classes` |
 | Fuel cost and allowances, Eq. (A.2) | `ShipDP.fuel_costs` |
 | Settlement of the balance after energy use is known | `ShipDP.stage` |

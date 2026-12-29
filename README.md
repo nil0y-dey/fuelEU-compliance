@@ -81,6 +81,7 @@ solution can differ from the stored one by a few percent. For example, the abate
 | `efuel_quota` | at least 2% e-fuel for each ship from 2034 (Art. 5(3)) | Table 5 |
 | `elasticity1`, `elasticity4` | supply elasticity of biofuel | Table 5 |
 | `spread05`, `spread15` | cost differences between ships | Table 5 |
+| `lng_double` | twice as many LNG ships, same total number of ships; with `_indexed` or `_cumulative` for the other rules | Table 5, Section 5.5 |
 | `discount5`, `no_margin` | discount rate; margin for buyers | Table 5 |
 | `efuel_limited` | limited supply of e-fuel | Appendix B |
 | `check_...` | numerical settings | Table B.1 |

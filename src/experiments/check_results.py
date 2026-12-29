@@ -27,7 +27,7 @@ def simulate_at_stored_prices(name, seed0=0, spread=None, **changes):
     market = replace(market, pool_price=stored.price.to_numpy(), ren_mult=stored.ren_mult.to_numpy())
     market = replace(market, **changes)
     spread = sc.cost_spread if spread is None else spread
-    return M.aggregate(M.run_all(M.fleet_classes(market, spread), market, sc.rules, seed0=seed0)), stored
+    return M.aggregate(M.run_all(M.fleet_classes(market, spread, M.fleet_types(sc.lng_factor)), market, sc.rules, seed0=seed0)), stored
 
 
 def largest_difference(name):

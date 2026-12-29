@@ -49,6 +49,7 @@ class Scenario:
     efuel_quota: bool = False               # 2% of energy from e-fuel from 2034 (Art. 5(3))
     bio_elasticity: float = 2.0             # supply elasticity of biofuel
     cost_spread: float = M.SPREAD           # cost differences between ships (standard deviation)
+    lng_factor: float = 1.0                 # number of LNG ships relative to 2025 (total fleet unchanged)
     separate_fuels: bool = False            # separate markets for biofuel and e-fuel
     horizon_end: int = 2055                 # last year of the model
     start: str | None = "base"              # scenario whose prices are the starting prices; None = fixed prices
@@ -98,6 +99,9 @@ SCENARIOS = {
     "elasticity4": Scenario(bio_elasticity=4.0),
     "spread05": Scenario(cost_spread=0.05),
     "spread15": Scenario(cost_spread=0.15),
+    "lng_double": Scenario(lng_factor=2.0),
+    "lng_double_indexed": Scenario(lng_factor=2.0, rules=INDEXED, start="indexed"),
+    "lng_double_cumulative": Scenario(lng_factor=2.0, rules=CUMULATIVE, start="cumulative"),
     "discount5": Scenario(discount=0.05),
     "no_margin": Scenario(market={"phi": 0.0}),
     # Numerical checks (Table B.1)
@@ -198,7 +202,8 @@ def run(name):
     CHECKPOINTS.mkdir(parents=True, exist_ok=True)
     print(name, flush=True)
     eq = M.solve_equilibrium(market=market, rules=sc.rules, p0=price, m0=mult, renew=renew, spread=sc.cost_spread,
-                             max_iter=30, step=step, checkpoint=CHECKPOINTS / f"{name}.csv")
+                             types=M.fleet_types(sc.lng_factor), max_iter=30, step=step,
+                             checkpoint=CHECKPOINTS / f"{name}.csv")
     fleet = eq.fleet.rename_axis("year")
     fleet.to_csv(OUT / f"fleet_{name}.csv")
     row = summarise(name, fleet, market.beta, eq.converged, eq.iterations)

@@ -83,6 +83,18 @@ def fleet_classes(market: Market, spread: float = SPREAD, types=None):
     return classes
 
 
+def fleet_types(lng_factor=1.0):
+    """The ship types with the number of LNG ships multiplied by `lng_factor`. The number of ships on fuel oil
+    changes in proportion, so that the total number of ships stays the same."""
+    types = ship_types()
+    if lng_factor == 1.0:
+        return types
+    lng = sum(st.n_ships for st in types if st.name.startswith("lng"))
+    oil = sum(st.n_ships for st in types) - lng
+    factor = {True: lng_factor, False: 1 - (lng_factor - 1) * lng / oil}
+    return [replace(st, n_ships=st.n_ships * factor[st.name.startswith("lng")]) for st in types]
+
+
 def _solve_class(args):
     st, weight, market, rules, seed, n_sim, logit_b, logit_bank, shares = args
     dp = FastShipDP(st, market, rules, logit_b=logit_b, logit_bank=logit_bank, b_grid=shares, **GRID)
@@ -138,7 +150,7 @@ def aggregate(sim: pd.DataFrame) -> pd.DataFrame:
 
 
 def solve_equilibrium(market=None, rules=None, renew: RenewableMarket = None, p0=None, m0=None, spread=SPREAD,
-                      max_iter=30, step=0.5, verbose=True, workers=None, checkpoint=None):
+                      types=None, max_iter=30, step=0.5, verbose=True, workers=None, checkpoint=None):
     """Price paths at which the pool market clears every year (relative gap < TOL) and renewable
     demand equals supply (|log gap| < TOL, or the premium sits at the e-fuel cost).
 
@@ -147,7 +159,7 @@ def solve_equilibrium(market=None, rules=None, renew: RenewableMarket = None, p0
     the step years moves in discrete steps, so no price clears it exactly); or max_iter."""
     market = market or Market()
     rules = rules or Rules()
-    classes = fleet_classes(market, spread)
+    classes = fleet_classes(market, spread, types)
     T = len(YEARS)
     p = np.array(p0 if p0 is not None else market.pool_price, float)
     m = np.array(m0 if m0 is not None else market.ren_mult, float)
